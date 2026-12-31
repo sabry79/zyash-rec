@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zyash Rec</title>
+  <meta name="description" content="Personal screen + camera recorder that runs fully in the browser.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23ff4d5e'/%3E%3Ccircle cx='32' cy='32' r='12' fill='white'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-name">Zyash Rec</span>
+    </div>
+    <nav class="tabs">
+      <button class="tab active" data-view="setup" data-i18n="nav_record">تسجيل جديد</button>
+      <button class="tab" data-view="library" data-i18n="nav_library">مكتبتي</button>
+    </nav>
+    <button id="langBtn" class="ghost small" title="Language">English</button>
+  </header>
+
+  <main>
+    <!-- ============ SETUP ============ -->
+    <section id="view-setup" class="view active">
+      <div id="noScreenNote" class="note warn hidden" data-i18n="no_screen"></div>
+
+      <div class="setup-grid">
+        <div class="card">
+          <h2 data-i18n="what_to_record">هتسجّل إيه؟</h2>
+          <div class="modes" role="radiogroup">
+            <label class="mode">
+              <input type="radio" name="mode" value="screen-cam" checked>
+              <span class="mode-box"><span class="mode-ico">🖥️<small>📷</small></span><span data-i18n="mode_screen_cam">الشاشة + الكاميرا</span></span>
+            </label>
+            <label class="mode">
+              <input type="radio" name="mode" value="screen">
+              <span class="mode-box"><span class="mode-ico">🖥️</span><span data-i18n="mode_screen">الشاشة بس</span></span>
+            </label>
+            <label class="mode">
+              <input type="radio" name="mode" value="cam">
+              <span class="mode-box"><span class="mode-ico">📷</span><span data-i18n="mode_cam">الكاميرا بس</span></span>
+            </label>
+          </div>
+
+          <div class="row perm-row">
+            <button id="permBtn" class="secondary" data-i18n="allow_devices">اسمح بالكاميرا والمايك</button>
+            <span id="permState" class="muted small"></span>
+          </div>
+
+          <label class="field" id="camField">
+            <span data-i18n="camera">الكاميرا</span>
+            <select id="camSelect"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="mic">المايك</span>
+            <select id="micSelect"></select>
+          </label>
+          <div class="meter"><div id="micMeter"></div></div>
+        </div>
+
+        <div class="card">
+          <h2 data-i18n="options">الإعدادات</h2>
+          <div class="opt-grid">
+            <label class="check"><input type="checkbox" id="optSysAudio" checked> <span data-i18n="opt_sys_audio">صوت الجهاز/التاب (لو متاح)</span></label>
+            <label class="check"><input type="checkbox" id="optCountdown" checked> <span data-i18n="opt_countdown">عدّ تنازلي 3 ثواني</span></label>
+            <label class="check"><input type="checkbox" id="optMirror" checked> <span data-i18n="opt_mirror">عكس صورة الكاميرا (مراية)</span></label>
+          </div>
+          <label class="field">
+            <span data-i18n="bubble_size">حجم فقاعة الكاميرا</span>
+            <select id="bubbleSize">
+              <option value="s" data-i18n="size_s">صغيرة</option>
+              <option value="m" selected data-i18n="size_m">متوسطة</option>
+              <option value="l" data-i18n="size_l">كبيرة</option>
+            </select>
+          </label>
+          <label class="field">
+            <span data-i18n="bubble_shape">شكل الفقاعة</span>
+            <select id="bubbleShape">
+              <option value="circle" selected data-i18n="shape_circle">دائرة</option>
+              <option value="rounded" data-i18n="shape_rounded">مربع بحواف ناعمة</option>
+            </select>
+          </label>
+          <label class="field">
+            <span data-i18n="quality">الجودة</span>
+            <select id="quality">
+              <option value="720">720p</option>
+              <option value="1080" selected>1080p</option>
+            </select>
+          </label>
+          <label class="field">
+            <span data-i18n="format">صيغة الملف</span>
+            <select id="formatSelect"></select>
+          </label>
+        </div>
+
+        <div class="card preview-card">
+          <h2 data-i18n="cam_preview">معاينة الكاميرا</h2>
+          <div class="cam-preview-wrap">
+            <video id="camPreview" muted playsinline autoplay></video>
+            <div id="camPreviewEmpty" class="muted small" data-i18n="cam_preview_empty">اضغط "اسمح بالكاميرا والمايك" عشان تشوف نفسك هنا</div>
+          </div>
+          <button id="startBtn" class="primary big"><span class="rec-dot"></span> <span data-i18n="start">ابدأ التسجيل</span></button>
+          <p class="muted small" data-i18n="start_hint">هيطلب منك المتصفح تختار تشارك إيه: الشاشة كلها، نافذة، أو تاب.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ RECORDING STAGE ============ -->
+    <section id="view-stage" class="view">
+      <div class="stage-wrap">
+        <canvas id="stageCanvas"></canvas>
+        <div id="countdown" class="countdown hidden">3</div>
+        <div class="stage-hint muted small" data-i18n="drag_hint">اسحب فقاعة الكاميرا بالماوس لأي مكان</div>
+      </div>
+      <div class="controls">
+        <div class="timer"><span id="recIndicator" class="rec-dot live"></span><span id="timer">00:00</span></div>
+        <button id="pauseBtn" class="secondary" data-i18n="pause">إيقاف مؤقت</button>
+        <button id="stopBtn" class="primary" data-i18n="stop">إنهاء وحفظ</button>
+        <span class="sep"></span>
+        <button id="camToggleBtn" class="ghost" data-i18n="hide_cam">إخفاء الكاميرا</button>
+        <button id="sizeCycleBtn" class="ghost" data-i18n="bubble_size_btn">حجم الفقاعة</button>
+        <button id="micToggleBtn" class="ghost" data-i18n="mute_mic">كتم المايك</button>
+        <button id="pipBtn" class="ghost" data-i18n="float_controls">تحكم عائم</button>
+        <span class="sep"></span>
+        <button id="discardBtn" class="danger ghost" data-i18n="discard">إلغاء التسجيل</button>
+      </div>
+    </section>
+
+    <!-- ============ EDITOR ============ -->
+    <section id="view-editor" class="view">
+      <div class="editor-head">
+        <button id="backBtn" class="ghost" data-i18n="back">← رجوع للمكتبة</button>
+        <input id="nameInput" class="name-input" type="text" aria-label="name">
+      </div>
+      <div class="editor-grid">
+        <div class="player-wrap">
+          <video id="player" controls playsinline></video>
+          <div class="meta muted small" id="editorMeta"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="trim">قص البداية والنهاية</h2>
+          <div class="trim-bar" id="trimBar">
+            <div class="trim-fill" id="trimFill"></div>
+            <input type="range" id="trimStart" min="0" max="100" step="0.1" value="0">
+            <input type="range" id="trimEnd" min="0" max="100" step="0.1" value="100">
+          </div>
+          <div class="trim-vals">
+            <div><span data-i18n="from">من</span> <b id="trimStartLbl">0:00.0</b></div>
+            <div><span data-i18n="to">إلى</span> <b id="trimEndLbl">0:00.0</b></div>
+            <div><span data-i18n="length">المدة</span> <b id="trimLenLbl">0:00.0</b></div>
+          </div>
+          <div class="row wrap">
+            <button id="setStartBtn" class="ghost small" data-i18n="set_start">البداية = اللحظة الحالية</button>
+            <button id="setEndBtn" class="ghost small" data-i18n="set_end">النهاية = اللحظة الحالية</button>
+            <button id="previewTrimBtn" class="ghost small" data-i18n="preview_trim">شغّل الجزء المقصوص</button>
+          </div>
+          <label class="check"><input type="checkbox" id="preciseTrim"> <span data-i18n="precise">قص دقيق بالثانية (أبطأ لأنه بيعيد الترميز)</span></label>
+          <button id="saveTrimBtn" class="primary" data-i18n="save_trim">احفظ نسخة مقصوصة</button>
+
+          <h2 class="mt" data-i18n="export">تصدير</h2>
+          <div class="row wrap">
+            <button id="downloadBtn" class="secondary" data-i18n="download">تحميل الفيديو</button>
+            <button id="toMp4Btn" class="secondary" data-i18n="to_mp4">حوّل لـ MP4</button>
+            <button id="deleteBtn" class="danger ghost" data-i18n="delete">حذف</button>
+          </div>
+          <div id="ffStatus" class="ff-status hidden">
+            <div class="muted small" id="ffMsg"></div>
+            <div class="progress"><div id="ffBar"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LIBRARY ============ -->
+    <section id="view-library" class="view">
+      <div class="lib-head">
+        <h2 data-i18n="my_recordings">تسجيلاتي</h2>
+        <span class="muted small" id="storageInfo"></span>
+      </div>
+      <div id="libEmpty" class="empty muted" data-i18n="lib_empty">لسه مفيش تسجيلات. ابدأ أول تسجيل من "تسجيل جديد".</div>
+      <div id="libGrid" class="lib-grid"></div>
+      <p class="muted small" data-i18n="lib_note">التسجيلات محفوظة جوه المتصفح ده على الجهاز ده بس. لو مسحت بيانات المتصفح هتتمسح، فحمّل اللي محتاجه.</p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

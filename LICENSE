@@ -1,0 +1,16 @@
+Zyash Rec — personal screen recorder
+
+Application code (index.html, app.js, styles.css, README.md)
+Copyright (c) 2026 Ahmed Sabry Elzayat. All rights reserved.
+Published for the author's personal use. No permission is granted to
+copy, modify or redistribute this application code.
+
+Third-party components in vendor/ffmpeg/ (not covered by the notice above;
+they keep their own licenses)
+
+- @ffmpeg/ffmpeg 0.12.15 — MIT License
+  https://opensource.org/license/mit
+- @ffmpeg/core 0.12.10 (ffmpeg-core.js, ffmpeg-core.wasm) — GPL-2.0-or-later
+  License: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+  Source and build scripts: https://github.com/ffmpegwasm/ffmpeg.wasm
+  FFmpeg source: https://ffmpeg.org/download.html
