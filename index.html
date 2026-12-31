@@ -131,6 +131,7 @@
       <div class="controls">
         <div class="timer"><span id="recIndicator" class="rec-dot live"></span><span id="timer">00:00</span></div>
         <button id="pauseBtn" class="secondary" data-i18n="pause">إيقاف مؤقت</button>
+        <button id="markBtn" class="ghost" type="button" title="Ctrl+Alt+M">📍 علامة</button>
         <button id="stopBtn" class="primary" data-i18n="stop">إنهاء وحفظ</button>
         <span class="sep"></span>
         <button id="camToggleBtn" class="ghost" data-i18n="hide_cam">إخفاء الكاميرا</button>
@@ -153,6 +154,7 @@
         <div class="player-wrap">
           <video id="player" controls playsinline></video>
           <div class="meta muted small" id="editorMeta"></div>
+          <div id="markList" class="row wrap marks hidden"></div>
         </div>
         <div class="card">
           <h2 data-i18n="trim">قص البداية والنهاية</h2>
@@ -220,14 +222,17 @@
   </div>
   <aside class="side">
     <div class="widget clock"><div id="clock">--:--</div><small id="today"></small></div>
+    <div class="widget dhikr"><button id="dhikr" type="button"><small>ذكر · دوس للتالي</small><b id="dhikrText">سبحان الله وبحمده</b></button><label class="desk-only hidden">تذكير <select id="dhikrEvery"><option value="0">مقفول</option><option value="10">كل 10 دقايق</option><option value="20">كل 20 دقيقة</option><option value="30">كل 30 دقيقة</option><option value="60">كل ساعة</option></select></label></div>
     <div class="widget quick">
       <button data-quick="screen-cam"><i class="q-rec"></i>سجّل الشاشة</button>
       <button data-quick="cam"><i>📷</i>الكاميرا بس</button>
       <button data-quick="board-page"><i>🧑‍🏫</i>وايت بورد</button>
+      <button type="button" id="prompterBtn" class="desk-only hidden"><i>📜</i>الملقّن</button>
+      <button type="button" id="snapBtn" class="desk-only hidden"><i>📸</i>لقطة شاشة</button>
     </div>
     <div class="widget stats"><div><b id="wCount">0</b><small>تسجيل</small></div><div><b id="wMinutes">00:00</b><small>إجمالي المدة</small></div></div>
     <button class="widget last" id="wLast"><small>آخر تسجيل</small><span id="wLastThumb"></span><b id="wLastName"></b></button>
-    <div class="widget tip"><small>اختصارات</small><p><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>R</kbd> افتح / اخفي البرنامج</p><p><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>P</kbd> إيقاف مؤقت · <kbd>S</kbd> إنهاء (في البرنامج)</p><p><kbd>V</kbd> <kbd>N</kbd> <kbd>S</kbd> <kbd>P</kbd> أدوات البورد</p></div>
+    <div class="widget tip"><small>اختصارات</small><p><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>R</kbd> افتح / اخفي البرنامج</p><p><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>P</kbd> إيقاف مؤقت · <kbd>S</kbd> إنهاء (في البرنامج)</p><p><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd> علامة · <kbd>X</kbd> لقطة</p><p><kbd>V</kbd> <kbd>N</kbd> <kbd>S</kbd> <kbd>P</kbd> أدوات البورد</p></div>
   </aside>
 </div>
 

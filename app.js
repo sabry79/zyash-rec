@@ -4,6 +4,7 @@
 
 import { drawBoard, boardDown, boardMove, boardUp, boardWheel, addImage, buildToolbar, attachBoard, closeEditor as closeBoardEditor } from './board.js';
 import { initExport } from './ai.js';
+import { ADHKAR } from './adhkar.js';
 import { initLock, shareReady, shareToDrive } from './share.js';
 
 /* ------------------------------------------------------------------ i18n */
@@ -147,8 +148,9 @@ const dbGet = (id) => idb('readonly', (s) => s.get(id));
 const dbDelete = (id) => idb('readwrite', (s) => s.delete(id));
 const dbAll = () => idb('readonly', (s) => s.getAll());
 
+let marks = [];
 async function saveRecording({ blob, mime, duration, thumb, name, width, height, hasAudio }) {
-  const rec = { id: crypto.randomUUID(), name: name || defaultName(), createdAt: Date.now(), duration, size: blob.size, mime, thumb, width, height, hasAudio, blob };
+  const rec = { id: crypto.randomUUID(), name: name || defaultName(), createdAt: Date.now(), markers: marks.splice(0), duration, size: blob.size, mime, thumb, width, height, hasAudio, blob };
   await dbPut(rec);
   if (window.desktop) {
     try {
@@ -313,6 +315,7 @@ function makeVideo(stream) {
 }
 
 async function startRecording() {
+  marks = [];
   if (rec) return;
   const m = mode();
   const wantCam = m !== 'screen' && $('#camSelect').value;
@@ -595,7 +598,7 @@ let floatOn = false;
 function syncFloat() {
   if (floatOn && rec) desktop.sendState({ time: fmtTime(elapsed(rec)), paused: rec.paused, camVisible: rec.camVisible });
 }
-desktop?.onAction((a) => { if (!rec) return; if (a === 'pause') togglePause(); else if (a === 'stop') finishRecording(); else if (a === 'board') toggleBoard(); });
+desktop?.onAction((a) => { if (!rec) return; if (a === 'mark') addMark(); else if (a === 'pause') togglePause(); else if (a === 'stop') finishRecording(); else if (a === 'board') toggleBoard(); });
 async function openFloating() {
   if (!('documentPictureInPicture' in window)) { toast(t('pip_unsupported'), true); return; }
   const s = rec; if (!s) return;
@@ -738,6 +741,7 @@ function closeEditor() {
 }
 function updateEditorMeta() {
   const r = editorRec; if (!r) return;
+  paintMarks(r);
   const date = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(r.createdAt);
   $('#editorMeta').textContent = t('meta', { date, dur: fmtTime(r.duration), size: fmtSize(r.size), fmt: `${iso(extFor(r.mime).toUpperCase() + (r.width ? ` · ${r.width}×${r.height}` : ''))}${r.hasAudio === false ? ` · ${t('no_audio_note')}` : ''}` });
 }
@@ -984,3 +988,24 @@ async function refreshWidgets() {
 }
 document.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('click', () => (b.dataset.quick === 'board-page' ? show('board') : quickRecord(b.dataset.quick))));
 onView(currentView);
+
+/* ------------------------------------------------------- markers, adhkar */
+function addMark() { if (!rec) return; const at = elapsed(rec); marks.push(at); toast(`📍 علامة عند ${fmtTime(at)}`); }
+$('#markBtn').addEventListener('click', addMark);
+function paintMarks(r) {
+  const box = $('#markList'), list = r.markers || [];
+  box.classList.toggle('hidden', !list.length); box.textContent = '';
+  if (!list.length) return;
+  const make = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost small'; b.textContent = label; b.onclick = fn; box.append(b); };
+  list.forEach((at) => make(`📍 ${fmtTime(at)}`, () => { player.currentTime = at; }));
+  make('انسخ العلامات', () => navigator.clipboard.writeText(list.map((at, i) => `${fmtTime(at)} - علامة ${i + 1}`).join('\n')).then(() => toast('اتنسخت ✓')));
+}
+let dhikrAt = 0;
+$('#dhikr').addEventListener('click', () => { dhikrAt = (dhikrAt + 1) % ADHKAR.length; $('#dhikrText').textContent = ADHKAR[dhikrAt]; });
+if (desktop) {
+  document.querySelectorAll('.desk-only').forEach((el) => el.classList.remove('hidden'));
+  $('#prompterBtn').addEventListener('click', () => desktop.tool('prompter'));
+  $('#snapBtn').addEventListener('click', () => desktop.tool('snap'));
+  desktop.dhikrEvery().then((m) => { $('#dhikrEvery').value = String(m); });
+  $('#dhikrEvery').addEventListener('change', (e) => desktop.dhikrEvery(Number(e.target.value)));
+}
