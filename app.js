@@ -6,6 +6,8 @@ import { drawBoard, boardDown, boardMove, boardUp, boardWheel, addImage, buildTo
 import { initExport } from './ai.js';
 import { withBackground, initBackgroundPicker } from './bg.js';
 import { initLinks } from './links.js';
+import { tr } from './i18n.js';
+import { initWeb, openPrompter } from './pwa.js';
 import { ADHKAR } from './adhkar.js';
 import { initLock, shareReady, shareToDrive } from './share.js';
 
@@ -47,7 +49,7 @@ const I18N = {
     show_bubble: 'Show floating camera & start', skip_bubble: 'Start without it',
     share: 'Share link', share_setup: 'Share links need a one-time Google setup that has not been done yet.', share_uploading: 'Uploading to Google Drive…',
     share_done: 'Link copied ✓ anyone with it can watch', share_link: 'Video link', share_failed: 'Sharing failed: {msg}',
-    nav_record: 'New recording', nav_library: 'My library', lang_btn: 'العربية',
+    nav_record: 'Record', nav_library: 'My library', lang_btn: 'العربية',
     no_screen: "This browser can't record the screen (probably a phone). You can still record with the camera only, or open this page in Chrome or Edge on a computer.",
     what_to_record: 'What do you want to record?', mode_screen_cam: 'Screen + camera', mode_screen: 'Screen only', mode_cam: 'Camera only',
     allow_devices: 'Allow camera & mic', camera: 'Camera', mic: 'Microphone', no_mic: 'No microphone', no_cam: 'No camera',
@@ -90,6 +92,8 @@ function applyLang() {
   if (editorRec) updateEditorMeta();
   if (!hasDevicePermission) fillDeviceSelectsPlaceholders();
   if (permKey) $('#permState').textContent = t(permKey);
+  if (!canScreen) document.querySelector('[data-i18n="start_hint"]').textContent = tr('المتصفح هيطلب منك الكاميرا والمايك، وبعدين التسجيل يبدأ.');
+  if (typeof tick === 'function' && ready) { tick(); refreshWidgets(); window.desktop?.setLang?.(lang); }
 }
 
 /* --------------------------------------------------------------- helpers */
@@ -171,7 +175,17 @@ async function saveRecording({ blob, mime, duration, thumb, name, width, height,
 }
 
 /* ------------------------------------------------------------ navigation */
+// A phone that dims or locks stops the recording, so hold the screen on while on the stage.
+let wake = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wake) wake = await navigator.wakeLock?.request('screen');
+    if (!on) { wake?.release(); wake = null; }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && currentView === 'stage') { wake = null; keepAwake(true); } });
 let currentView = 'setup';
+let ready = false; // set once the shell below is wired
 function show(view) {
   currentView = view;
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
@@ -179,6 +193,7 @@ function show(view) {
   if (view === 'library') renderLibrary();
   if (view !== 'editor') closeEditor();
   onView(view);
+  keepAwake(view === 'stage');
 }
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   if (rec) { toast(t('recording')); return; }
@@ -232,7 +247,9 @@ function fillDeviceSelectsPlaceholders() {
 }
 // Phone-as-webcam and other virtual cameras should never be the default over the laptop's own camera.
 const PHONE_CAM = /virtual|phone|mobile|droidcam|iriun|camo|epoccam|obs|galaxy|iphone|android/i;
-const byLaptopFirst = (a, b) => PHONE_CAM.test(a.label) - PHONE_CAM.test(b.label);
+const onPhone = !navigator.mediaDevices?.getDisplayMedia;
+// On a phone the front camera comes first; on a computer, the built-in webcam.
+const byLaptopFirst = (a, b) => (onPhone ? /front|user|أمام/i.test(b.label) - /front|user|أمام/i.test(a.label) : PHONE_CAM.test(a.label) - PHONE_CAM.test(b.label));
 async function listDevices() {
   const devs = await navigator.mediaDevices.enumerateDevices();
   const fill = (sel, kind, noneKey) => {
@@ -444,7 +461,9 @@ $('#startBtn').addEventListener('click', startRecording);
 
 function sizeCanvas(s) {
   let w, h;
-  if (s.mode === 'cam' || s.mode === 'board') {
+  if (s.mode === 'cam' && s.camVideo && s.camVideo.videoHeight > s.camVideo.videoWidth) {
+    w = s.quality; h = Math.round((w * 16) / 9); // a phone held upright records an upright video
+  } else if (s.mode === 'cam' || s.mode === 'board') {
     h = s.quality; w = Math.round((h * 16) / 9);
   } else {
     const st = s.displayStream.getVideoTracks()[0].getSettings();
@@ -549,7 +568,7 @@ function toggleMic() { if (!rec?.micGain) return; rec.micMuted = !rec.micMuted; 
 function refreshStageButtons() {
   const s = rec;
   syncFloat();
-  $('#boardBar').classList.toggle('hidden', !s?.showBoard);
+  $('#boardBar').classList.toggle('hidden', currentView === 'board' ? false : !s?.showBoard);
   $('#boardBtn').classList.toggle('hidden', !s || s.mode === 'board' || s.mode === 'cam');
   $('#boardBtn').textContent = s?.showBoard ? 'ارجع للشاشة' : 'وايت بورد';
   $('#pauseBtn').textContent = s?.paused ? t('resume') : t('pause');
@@ -703,7 +722,7 @@ async function renderLibrary() {
     if (r.thumb) thumb.style.backgroundImage = `url("${r.thumb}")`;
     const dur = document.createElement('span'); dur.className = 'rec-dur'; dur.textContent = fmtTime(r.duration); thumb.append(dur);
     const body = document.createElement('div'); body.className = 'rec-body';
-    const nm = document.createElement('div'); nm.className = 'rec-name'; nm.textContent = r.name;
+    const nm = document.createElement('div'); nm.className = 'rec-name'; nm.dataset.user = ''; nm.dir = 'auto'; nm.textContent = r.name;
     const sub = document.createElement('div'); sub.className = 'rec-sub'; sub.textContent = `${dateFmt.format(r.createdAt)} · ${fmtSize(r.size)} · ${iso(extFor(r.mime).toUpperCase())}`;
     body.append(nm, sub); card.append(thumb, body);
     card.addEventListener('click', () => openEditor(r.id));
@@ -912,7 +931,7 @@ if (desktop) {
     for (const s of list) {
       const b = document.createElement('button'); b.type = 'button';
       const img = document.createElement('img'); img.src = s.thumb;
-      const name = document.createElement('span'); name.textContent = s.name;
+      const name = document.createElement('span'); name.dataset.user = ''; name.textContent = s.name;
       b.append(img, name); b.onclick = () => done(s.id); box.append(b);
     }
     const x = document.createElement('button'); x.type = 'button'; x.className = 'picker-cancel'; x.textContent = '✕'; x.onclick = () => done(null); box.append(x);
@@ -985,7 +1004,7 @@ $('#themeBtn').addEventListener('click', () => { const next = root.dataset.theme
 
 function tick() {
   const d = new Date();
-  $('#clock').textContent = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  $('#clock').textContent = d.toLocaleTimeString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' });
   $('#today').textContent = d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 tick(); setInterval(tick, 10_000);
@@ -996,6 +1015,7 @@ async function refreshWidgets() {
     $('#wMinutes').textContent = fmtTime(all.reduce((n, r) => n + (r.duration || 0), 0));
     const last = all[0], box = $('#wLast');
     box.classList.toggle('empty-last', !last);
+    $('#wLastName').toggleAttribute('data-user', !!last);
     $('#wLastName').textContent = last ? last.name : 'لسه مفيش تسجيلات';
     $('#wLastThumb').style.backgroundImage = last?.thumb ? `url(${typeof last.thumb === 'string' ? last.thumb : URL.createObjectURL(last.thumb)})` : '';
     box.onclick = () => (last ? openEditor(last.id) : quickRecord('screen-cam'));
@@ -1013,13 +1033,12 @@ function paintMarks(r) {
   if (!list.length) return;
   const make = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost small'; b.textContent = label; b.onclick = fn; box.append(b); };
   list.forEach((at) => make(`📍 ${fmtTime(at)}`, () => { player.currentTime = at; }));
-  make('انسخ العلامات', () => navigator.clipboard.writeText(list.map((at, i) => `${fmtTime(at)} - علامة ${i + 1}`).join('\n')).then(() => toast('اتنسخت ✓')));
+  make('انسخ العلامات', () => navigator.clipboard.writeText(list.map((at, i) => `${fmtTime(at)} - ${tr('علامة')} ${i + 1}`).join('\n')).then(() => toast('اتنسخت ✓')));
 }
 let dhikrAt = 0;
 $('#dhikr').addEventListener('click', () => { dhikrAt = (dhikrAt + 1) % ADHKAR.length; $('#dhikrText').textContent = ADHKAR[dhikrAt]; });
 if (desktop) {
   document.querySelectorAll('.desk-only').forEach((el) => el.classList.remove('hidden'));
-  $('#prompterBtn').addEventListener('click', () => desktop.tool('prompter'));
   $('#snapBtn').addEventListener('click', () => desktop.tool('snap'));
   desktop.dhikrEvery().then((m) => { $('#dhikrEvery').value = String(m); });
   $('#dhikrEvery').addEventListener('change', (e) => desktop.dhikrEvery(Number(e.target.value)));
@@ -1030,3 +1049,35 @@ initBackgroundPicker($('#bgSelect'), $('#bgFile'), () => startPreviews(), (m, e)
 $('#optMirror').addEventListener('change', () => startPreviews());
 $('#libSearch').addEventListener('input', () => renderLibrary());
 initLinks((m, e) => toast(m, e));
+
+/* ------------------------------------------- the website, installable */
+ready = true;
+initWeb();
+window.desktop?.setLang?.(lang);
+$('#prompterBtn').classList.remove('hidden');
+$('#prompterBtn').addEventListener('click', openPrompter);
+$('#stagePrompterBtn').addEventListener('click', openPrompter);
+if (!canScreen) {
+  // Phones can't capture the screen: leave out what can't work instead of showing it greyed out.
+  document.querySelectorAll('input[name=mode]:disabled').forEach((r) => r.closest('label').classList.add('hidden'));
+  document.querySelectorAll('[data-quick="screen-cam"]').forEach((b) => b.classList.add('hidden'));
+  document.querySelector('#optSysAudio').closest('label').classList.add('hidden');
+  $('#pipBtn').classList.add('hidden');
+  applyLang();
+}
+if (!window.desktop) {
+  // Captions need the Windows program.
+  document.querySelectorAll('.ai-box > :not(.web-note)').forEach((el) => el.classList.add('hidden'));
+  const note = document.createElement('small'); note.className = 'muted web-note'; note.textContent = 'الكابشن متاح في برنامج Recora على الويندوز بس.';
+  $('.ai-box').append(note);
+  if (!canScreen) { $('.ai-box').classList.add('hidden'); $('.captions-title').classList.add('hidden'); }
+  // On the web, "share" hands the file to the phone's own share sheet (save to photos, send, upload).
+  const old = $('#shareBtn');
+  const file = () => editorRec && new File([editorRec.blob], `${safeName(editorRec.name)}.${extFor(editorRec.mime)}`, { type: editorRec.mime.split(';')[0] });
+  if (!shareReady) {
+    if (navigator.canShare?.({ files: [new File(['x'], 'x.mp4', { type: 'video/mp4' })] })) {
+      const share = old.cloneNode(false); share.removeAttribute('data-i18n'); share.textContent = 'شارك أو احفظ على الموبايل'; old.replaceWith(share);
+      share.addEventListener('click', () => { const f = file(); if (f) navigator.share({ files: [f] }).catch((e) => { if (e.name !== 'AbortError') toast(t('err_generic', { msg: e.message }), true); }); });
+    } else old.classList.add('hidden');
+  }
+}

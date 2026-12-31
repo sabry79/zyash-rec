@@ -1,6 +1,6 @@
 // Camera backgrounds, on this device: MediaPipe's small "selfie" model (Apache-2.0) finds you in each frame,
 // and whatever is behind you is replaced. Nothing is uploaded.
-export const BACKGROUNDS = [['none', 'من غير تغيير'], ['blur', 'تمويه (Blur)'], ['white', 'أبيض'], ['studio', 'استوديو رمادي'], ['warm', 'دافي'], ['night', 'غامق'], ['image', 'صورة من عندي']];
+export const BACKGROUNDS = [['none', 'من غير تغيير'], ['blur', 'تمويه'], ['white', 'أبيض'], ['studio', 'استوديو رمادي'], ['warm', 'دافي'], ['night', 'غامق'], ['image', 'صورة من عندي']];
 export const chosenBackground = () => { try { return localStorage.getItem('recora-bg') || 'none'; } catch { return 'none'; } };
 const GRADIENTS = { studio: ['#eceef2', '#b9bec9'], warm: ['#ffe3c4', '#e9a07a'], night: ['#2b2f4a', '#0e1020'] };
 const base = new URL('./vendor/mediapipe/', import.meta.url).href;

@@ -2,7 +2,13 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e6e7eb">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Recora">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="brand/apple-180.png">
   <title>Recora</title>
   <meta name="description" content="Personal screen + camera recorder that runs fully in the browser.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,6 +30,7 @@
   <div class="panel">
     <div class="panel-head">
       <div class="wordmark"><b>Recora</b><small>سجّل · اشرح · شارك</small></div>
+      <button id="installBtn" type="button" class="ghost small install hidden">📲 نزّل التطبيق</button>
       <button id="themeBtn" class="theme" role="switch" aria-label="الوضع الداكن"><span class="knob"></span><svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><svg viewBox="0 0 24 24" class="moon"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg></button>
     </div>
   <main>
@@ -144,6 +151,7 @@
         <button id="sizeCycleBtn" class="ghost" data-i18n="bubble_size_btn">حجم الفقاعة</button>
         <button id="micToggleBtn" class="ghost" data-i18n="mute_mic">كتم المايك</button>
         <button id="boardBtn" class="secondary">وايت بورد</button>
+        <button id="stagePrompterBtn" class="ghost" type="button">📜 الملقّن</button>
         <button id="pipBtn" class="ghost" data-i18n="float_controls">تحكم عائم</button>
         <span class="sep"></span>
         <button id="discardBtn" class="danger ghost" data-i18n="discard">إلغاء التسجيل</button>
@@ -154,7 +162,7 @@
     <section id="view-editor" class="view">
       <div class="editor-head">
         <button id="backBtn" class="ghost" data-i18n="back">← رجوع للمكتبة</button>
-        <input id="nameInput" class="name-input" type="text" aria-label="name">
+        <input id="nameInput" class="name-input" type="text" aria-label="اسم التسجيل">
       </div>
       <div class="editor-grid">
         <div class="player-wrap">
@@ -182,13 +190,13 @@
           <label class="check"><input type="checkbox" id="preciseTrim"> <span data-i18n="precise">قص دقيق بالثانية (أبطأ لأنه بيعيد الترميز)</span></label>
           <button id="saveTrimBtn" class="primary" data-i18n="save_trim">احفظ نسخة مقصوصة</button>
 
-          <h2 class="mt">قبل الـ Export: اختار</h2>
+          <h2 class="mt captions-title">الكابشن</h2>
           <div class="ai-box">
             <label><input type="radio" name="aiMode" value="none" checked> الفيديو زي ما هو</label>
             <label><input type="radio" name="aiMode" value="ar"> كابشن عربي</label>
             <label><input type="radio" name="aiMode" value="en"> كابشن إنجليزي (وانت بتتكلم عربي)</label>
             <small class="muted">بيشتغل على جهازك، والرام بيرجع أول ما يخلص.</small>
-            <button id="aiExportBtn" class="primary">Export</button>
+            <button id="aiExportBtn" class="primary">اعمل الكابشن</button>
             <textarea id="cueBox" class="hidden" rows="8"></textarea>
             <button id="burnBtn" class="primary hidden">احفظ الفيديو بالكابشن</button>
             <div id="aiStatus" class="muted small"></div>
@@ -234,6 +242,7 @@
 
     <section id="view-board" class="view">
       <div class="board-head"><b>الوايت بورد</b><button id="boardRecordBtn" class="primary"><span class="rec-dot"></span> سجّل وأنا بشرح</button></div>
+      <p class="rotate-tip muted small">لفّ الشاشة بالعرض عشان تشوف أكبر.</p>
       <div id="soloWrap" class="stage-wrap board-page"><canvas id="boardCanvas" width="1920" height="1080"></canvas></div>
     </section>
   </main>
@@ -258,5 +267,11 @@
   <div id="toast" class="toast hidden"></div>
 
   <script type="module" src="app.js"></script>
+  <dialog id="installHelp" class="install-help">
+    <h3>تنزيل على الموبايل</h3>
+    <p>على الآيفون: افتح الموقع في Safari، دوس زرار المشاركة، وبعدين "إضافة إلى الشاشة الرئيسية".</p>
+    <p>على الأندرويد أو الكمبيوتر: افتح الموقع في Chrome، دوس القايمة (⋮)، وبعدين "تثبيت التطبيق".</p>
+    <form method="dialog"><button class="primary">تمام</button></form>
+  </dialog>
 </body>
 </html>

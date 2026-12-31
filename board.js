@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Recora whiteboard. It draws into the recording canvas, so whatever you sketch is in the video.
 // The toolbars are plain HTML over the canvas, so they never show up in the recording.
 const KEY = 'zrec-board';
@@ -302,10 +303,10 @@ async function askForSteps(topic) {
 }
 
 const TEMPLATES = {
-  'رحلة العميل': () => fromLines('وعي\nاهتمام\nتفكير\nشراء\nولاء'),
-  'هيكل الإعلان': () => fromLines('الهوك\nالمشكلة\nالحل\nالدليل\nالدعوة للفعل'),
-  'خريطة ذهنية': () => [[{ id: 0, text: 'الفكرة الرئيسية', shape: 'ellipse' }, ...[1, 2, 3].map((i) => ({ id: i, text: `فرع ${i}` }))], [1, 2, 3].map((i) => ({ from: 0, to: i }))],
-  'قرار (نعم / لا)': () => [[{ id: 0, text: 'السؤال؟', shape: 'diamond' }, { id: 1, text: 'الخطوة أ' }, { id: 2, text: 'الخطوة ب' }], [{ from: 0, to: 1, text: 'نعم' }, { from: 0, to: 2, text: 'لا' }]],
+  'رحلة العميل': () => fromLines(tr('وعي\nاهتمام\nتفكير\nشراء\nولاء')),
+  'هيكل الإعلان': () => fromLines(tr('الهوك\nالمشكلة\nالحل\nالدليل\nالدعوة للفعل')),
+  'خريطة ذهنية': () => [[{ id: 0, text: tr('الفكرة الرئيسية'), shape: 'ellipse' }, ...[1, 2, 3].map((i) => ({ id: i, text: tr(`فرع ${i}`) }))], [1, 2, 3].map((i) => ({ from: 0, to: i }))],
+  'قرار (نعم / لا)': () => [[{ id: 0, text: tr('السؤال؟'), shape: 'diamond' }, { id: 1, text: tr('الخطوة أ') }, { id: 2, text: tr('الخطوة ب') }], [{ from: 0, to: 1, text: tr('نعم') }, { from: 0, to: 2, text: tr('لا') }]],
 };
 
 /* ------------------------------------------------------------- toolbar */

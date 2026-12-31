@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>الملقّن</title>
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#111216;color:#fff;font-family:Alexandria,system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+textarea{flex:1;min-height:0;width:100%;box-sizing:border-box;background:transparent;color:#fff;border:0;outline:0;resize:none;padding:18px;font:700 30px/1.7 Alexandria,system-ui,sans-serif;text-align:center}
+footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;padding:10px;background:#1a1d24;font-size:13px}
+button{border:0;border-radius:12px;padding:9px 16px;background:#ff3b52;color:#fff;font:inherit;cursor:pointer}
+label{display:flex;align-items:center;gap:6px} input[type=range]{width:110px}
+#close{background:#2e323d}
+</style>
+<textarea id="text" dir="auto" placeholder="الصق الاسكريبت هنا ودوس تشغيل. الشباك ده مش بيظهر في التسجيل."></textarea>
+<footer><button id="play">▶ تشغيل</button><button id="top" style="background:#2e323d">من الأول</button><label><span>السرعة</span><input id="speed" type="range" min="10" max="120" value="40"></label><label><span>الخط</span><input id="size" type="range" min="18" max="60" value="30"></label><button id="close" hidden>اقفل</button></footer>
+<script type="module" src="i18n.js"></script>
+<script src="prompter.js"></script>
+</html>

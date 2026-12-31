@@ -91,3 +91,11 @@ Run locally with `npx serve .` (or `python3 -m http.server`) and open `http://lo
 - **Captions** (installed Windows program): [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) with the `small-q5_1` model, about 190 MB downloaded once, about 0.5 GB of memory only while captioning.
 - **Camera backgrounds**: [MediaPipe](https://github.com/google-ai-edge/mediapipe) selfie segmentation (Apache-2.0), in `vendor/mediapipe/`. Runs on your device.
 - **AI drawing**: the free [Pollinations](https://github.com/pollinations/pollinations) text service, no key, limited per day. Only the text you type is sent. Without it, your own lines become the diagram.
+
+## Phone and tablet (installable)
+Open the site, then "Add to Home Screen" (iPhone, Safari) or "Install app" (Android, Chrome). It then opens like an app and works offline.
+Phones can't record the screen, so they record the camera or the whiteboard with the camera. Captions need the Windows program.
+Recordings are kept on each device separately.
+
+## Languages
+`i18n.js` switches the whole interface between Arabic and English, including the Windows program's own windows.

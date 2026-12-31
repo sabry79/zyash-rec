@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Links you want at hand while explaining. Kept on this device only.
 const KEY = 'recora-links';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
@@ -24,7 +25,7 @@ export function initLinks(toast) {
       row.append(text,
         button('افتح', () => window.open(item.url, '_blank', 'noopener'), 'secondary small'),
         button('انسخ', () => navigator.clipboard.writeText(item.url).then(() => toast('اللينك اتنسخ ✓'))),
-        button('🗑', () => { if (confirm(`أمسح "${item.title}"؟`)) save(list.filter((_x, n) => n !== i)); }));
+        button('🗑', () => { if (confirm(tr(`أمسح "${item.title}"؟`))) save(list.filter((_x, n) => n !== i)); }));
       box.append(row);
     });
   }
