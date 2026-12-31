@@ -1,8 +1,8 @@
-// Zyash Rec — a personal, browser-only Loom-style recorder.
+// Recora — a personal, browser-only Loom-style recorder.
 // Everything runs locally: capture with getDisplayMedia/getUserMedia, compose on a canvas,
 // record with MediaRecorder, store in IndexedDB, trim/convert with ffmpeg.wasm (loaded on demand).
 
-import { drawBoard, boardDown, boardMove, boardUp, boardWheel, addImage, buildToolbar, closeEditor as closeBoardEditor } from './board.js';
+import { drawBoard, boardDown, boardMove, boardUp, boardWheel, addImage, buildToolbar, attachBoard, closeEditor as closeBoardEditor } from './board.js';
 import { initExport } from './ai.js';
 import { initLock, shareReady, shareToDrive } from './share.js';
 
@@ -37,7 +37,7 @@ const I18N = {
     err_generic: 'حصلت مشكلة: {msg}', ff_loading: 'بحمّل أدوات الفيديو (حوالي 32 ميجا، أول مرة بس)…',
     ff_working: 'بشتغل على الفيديو… {p}', ff_done: 'خلصت ✓', ff_failed: 'أداة الفيديو فشلت: {msg}',
     trim_nothing: 'حرّك بداية أو نهاية القص الأول.', no_audio_note: 'من غير صوت', pip_unsupported: 'التحكم العائم شغال في Chrome وEdge الحديثين بس.',
-    pip_title: 'Zyash Rec', recording: 'بيسجّل', paused: 'متوقف مؤقتًا', open: 'فتح',
+    pip_title: 'Recora', recording: 'بيسجّل', paused: 'متوقف مؤقتًا', open: 'فتح',
     meta: '{date} · {dur} · {size} · {fmt}', converting_hint: 'التحويل بيعيد ترميز الفيديو، فممكن ياخد وقت قريب من طول الفيديو.',
   },
   en: {
@@ -69,7 +69,7 @@ const I18N = {
     err_generic: 'Something went wrong: {msg}', ff_loading: 'Loading video tools (about 32 MB, first time only)…',
     ff_working: 'Processing video… {p}', ff_done: 'Done ✓', ff_failed: 'Video tool failed: {msg}',
     trim_nothing: 'Move the trim start or end first.', no_audio_note: 'no audio', pip_unsupported: 'Floating controls work in recent Chrome and Edge only.',
-    pip_title: 'Zyash Rec', recording: 'Recording', paused: 'Paused', open: 'Open',
+    pip_title: 'Recora', recording: 'Recording', paused: 'Paused', open: 'Open',
     meta: '{date} · {dur} · {size} · {fmt}', converting_hint: 'Converting re-encodes the video, so it can take about as long as the video itself.',
   },
 };
@@ -173,6 +173,7 @@ function show(view) {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.view === view || (view === 'editor' && b.dataset.view === 'library')));
   if (view === 'library') renderLibrary();
   if (view !== 'editor') closeEditor();
+  onView(view);
 }
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
   if (rec) { toast(t('recording')); return; }
@@ -526,9 +527,9 @@ function toggleBoard() {
   if (desktop && !s.showBoard) desktop.hideMain();
   refreshStageButtons();
 }
-buildToolbar($('#boardBar'));
+buildToolbar($('#boardBar'), $('#stageCanvas'));
 initExport({ getRecording: () => editorRec, download: (b, f) => downloadBlob(b, f), toast: (m, e) => toast(m, e), name: (r) => safeName(r.name) });
-document.addEventListener('paste', (e) => { if (rec?.showBoard) addImage([...e.clipboardData.files][0]); });
+document.addEventListener('paste', (e) => { if (rec?.showBoard || currentView === 'board') addImage([...e.clipboardData.files][0]); });
 function toggleMic() { if (!rec?.micGain) return; rec.micMuted = !rec.micMuted; rec.micGain.gain.value = rec.micMuted ? 0 : 1; refreshStageButtons(); }
 
 function refreshStageButtons() {
@@ -581,7 +582,7 @@ $('#discardBtn').addEventListener('click', () => { if (rec && confirm(t('discard
     if (drag) { s.bubble.x = (p.x - drag.dx) / canvas.width; s.bubble.y = (p.y - drag.dy) / canvas.height; return; }
     if (s.camVideo && s.camVisible && s.mode !== 'cam') { const { cx, cy, d } = bubbleGeom(s); canvas.style.cursor = Math.hypot(p.x - cx, p.y - cy) <= d / 2 ? 'grab' : 'default'; }
   });
-  const end = () => { if (drag && rec) { const { cx, cy } = bubbleGeom(rec); rec.bubble.x = cx / canvas.width; rec.bubble.y = cy / canvas.height; } drag = null; boardUp(); canvas.style.cursor = 'default'; };
+  const end = (e) => { if (drag && rec) { const { cx, cy } = bubbleGeom(rec); rec.bubble.x = cx / canvas.width; rec.bubble.y = cy / canvas.height; } drag = null; boardUp(e); canvas.style.cursor = 'default'; };
   canvas.addEventListener('wheel', (e) => { if (rec?.showBoard) { e.preventDefault(); boardWheel(e, canvas); } }, { passive: false });
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
 })();
@@ -904,3 +905,69 @@ if (desktop) {
 
 // Expose a tiny hook for automated tests.
 window.__zrec = { dbAll, show, get rec() { return rec; } };
+
+/* ------------------------------------------------------- shell, theme, board page */
+const boardRoot = $('#boardBar'), soloCanvas = $('#boardCanvas'), soloCtx = soloCanvas.getContext('2d');
+let soloFrame = 0;
+function paintSolo() { drawBoard(soloCtx, soloCanvas); soloFrame = requestAnimationFrame(paintSolo); }
+function onView(view) {
+  document.body.dataset.view = view;
+  cancelAnimationFrame(soloFrame);
+  closeBoardEditor();
+  if (view === 'board') {
+    attachBoard($('#soloWrap'), soloCanvas); boardRoot.classList.remove('hidden'); stopPreviews(); paintSolo();
+  } else if (view === 'stage') {
+    attachBoard($('#stageWrap'), $('#stageCanvas')); boardRoot.classList.toggle('hidden', !rec?.showBoard);
+  } else boardRoot.classList.add('hidden');
+  if (view === 'setup' && hasDevicePermission && !rec) startPreviews();
+  if (view === 'setup' || view === 'library') refreshWidgets();
+}
+soloCanvas.addEventListener('pointerdown', (e) => { soloCanvas.setPointerCapture(e.pointerId); boardDown(e, soloCanvas); });
+soloCanvas.addEventListener('pointermove', (e) => boardMove(e, soloCanvas));
+soloCanvas.addEventListener('pointerup', (e) => boardUp(e));
+soloCanvas.addEventListener('pointercancel', () => boardUp());
+soloCanvas.addEventListener('wheel', (e) => { e.preventDefault(); boardWheel(e, soloCanvas); }, { passive: false });
+
+const pickMode = (m) => { const r = document.querySelector(`input[name=mode][value=${m}]`); if (r && !r.disabled) r.checked = true; };
+function quickRecord(m) {
+  if (rec) return;
+  show('setup'); pickMode(m); $('#startBtn').click();
+}
+$('#boardRecordBtn').addEventListener('click', () => quickRecord('board'));
+// Commands from the floating dot in the desktop program.
+window.__recora = (cmd) => {
+  if (rec) return;
+  if (cmd === 'board') show('board');
+  else if (cmd === 'library') show('library');
+  else if (cmd === 'rec-screen') quickRecord('screen-cam');
+  else if (cmd === 'rec-board') quickRecord('board');
+};
+
+const root = document.documentElement;
+function setTheme(theme) {
+  root.dataset.theme = theme;
+  $('#themeBtn').setAttribute('aria-checked', String(theme === 'dark'));
+}
+setTheme(localStorage.getItem('recora-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('#themeBtn').addEventListener('click', () => { const next = root.dataset.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('recora-theme', next); setTheme(next); });
+
+function tick() {
+  const d = new Date();
+  $('#clock').textContent = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  $('#today').textContent = d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+tick(); setInterval(tick, 10_000);
+async function refreshWidgets() {
+  try {
+    const all = (await dbAll()).sort((x, y) => y.createdAt - x.createdAt || y.id - x.id);
+    $('#wCount').textContent = all.length;
+    $('#wMinutes').textContent = fmtTime(all.reduce((n, r) => n + (r.duration || 0), 0));
+    const last = all[0], box = $('#wLast');
+    box.classList.toggle('empty-last', !last);
+    $('#wLastName').textContent = last ? last.name : 'لسه مفيش تسجيلات';
+    $('#wLastThumb').style.backgroundImage = last?.thumb ? `url(${typeof last.thumb === 'string' ? last.thumb : URL.createObjectURL(last.thumb)})` : '';
+    box.onclick = () => (last ? openEditor(last.id) : quickRecord('screen-cam'));
+  } catch (e) { console.warn(e); }
+}
+document.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('click', () => (b.dataset.quick === 'board-page' ? show('board') : quickRecord(b.dataset.quick))));
+onView(currentView);

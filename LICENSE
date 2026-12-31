@@ -1,6 +1,6 @@
 Zyash Rec — personal screen recorder
 
-Application code (index.html, app.js, share.js, config.js, board.js, ticker.js, ai.js, styles.css, README.md)
+Application code (index.html, app.js, share.js, config.js, board.js, ticker.js, brand/, ai.js, styles.css, README.md)
 Copyright (c) 2026 Ahmed Sabry Elzayat. All rights reserved.
 Published for the author's personal use. No permission is granted to
 copy, modify or redistribute this application code.

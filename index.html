@@ -3,27 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zyash Rec</title>
+  <title>Recora</title>
   <meta name="description" content="Personal screen + camera recorder that runs fully in the browser.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23ff4d5e'/%3E%3Ccircle cx='32' cy='32' r='12' fill='white'/%3E%3C/svg%3E">
+  <link rel="icon" href="brand/logo.svg">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <span class="brand-name">Zyash Rec</span>
+  <div class="shell">
+  <nav class="rail">
+    <img class="rail-logo" src="brand/logo.svg" alt="Recora">
+    <button class="tab active" data-view="setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5" class="fill"/></svg><span data-i18n="nav_record">تسجيل جديد</span></button>
+    <button class="tab" data-view="board"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21l4-4 4 4M7 12l3-3 2 2 4-4"/></svg><span>وايت بورد</span></button>
+    <button class="tab" data-view="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span data-i18n="nav_library">مكتبتي</span></button>
+    <button id="langBtn" class="rail-lang" title="Language">English</button>
+  </nav>
+  <div class="panel">
+    <div class="panel-head">
+      <div class="wordmark"><b>Recora</b><small>سجّل · اشرح · شارك</small></div>
+      <button id="themeBtn" class="theme" role="switch" aria-label="الوضع الداكن"><span class="knob"></span><svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg><svg viewBox="0 0 24 24" class="moon"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg></button>
     </div>
-    <nav class="tabs">
-      <button class="tab active" data-view="setup" data-i18n="nav_record">تسجيل جديد</button>
-      <button class="tab" data-view="library" data-i18n="nav_library">مكتبتي</button>
-    </nav>
-    <button id="langBtn" class="ghost small" title="Language">English</button>
-  </header>
-
   <main>
     <!-- ============ SETUP ============ -->
     <section id="view-setup" class="view active">
@@ -117,9 +118,9 @@
 
     <!-- ============ RECORDING STAGE ============ -->
     <section id="view-stage" class="view">
-      <div id="boardBar" class="board-bar hidden"></div>
-      <div class="stage-wrap">
+            <div id="stageWrap" class="stage-wrap">
         <canvas id="stageCanvas"></canvas>
+        <div id="boardBar" class="bd hidden"></div>
         <div id="countdown" class="countdown hidden">3</div>
         <div id="bubbleAsk" class="bubble-ask hidden">
           <button id="bubbleYes" class="primary big" data-i18n="show_bubble">اعرض الكاميرا العايمة وابدأ</button>
@@ -210,7 +211,25 @@
       <div id="libGrid" class="lib-grid"></div>
       <p class="muted small" data-i18n="lib_note">التسجيلات محفوظة جوه المتصفح ده على الجهاز ده بس. لو مسحت بيانات المتصفح هتتمسح، فحمّل اللي محتاجه.</p>
     </section>
+  
+    <section id="view-board" class="view">
+      <div class="board-head"><b>الوايت بورد</b><button id="boardRecordBtn" class="primary"><span class="rec-dot"></span> سجّل وأنا بشرح</button></div>
+      <div id="soloWrap" class="stage-wrap board-page"><canvas id="boardCanvas" width="1920" height="1080"></canvas></div>
+    </section>
   </main>
+  </div>
+  <aside class="side">
+    <div class="widget clock"><div id="clock">--:--</div><small id="today"></small></div>
+    <div class="widget quick">
+      <button data-quick="screen-cam"><i class="q-rec"></i>سجّل الشاشة</button>
+      <button data-quick="cam"><i>📷</i>الكاميرا بس</button>
+      <button data-quick="board-page"><i>🧑‍🏫</i>وايت بورد</button>
+    </div>
+    <div class="widget stats"><div><b id="wCount">0</b><small>تسجيل</small></div><div><b id="wMinutes">00:00</b><small>إجمالي المدة</small></div></div>
+    <button class="widget last" id="wLast"><small>آخر تسجيل</small><span id="wLastThumb"></span><b id="wLastName"></b></button>
+    <div class="widget tip"><small>اختصارات</small><p><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>R</kbd> افتح / اخفي البرنامج</p><p><kbd>V</kbd> <kbd>N</kbd> <kbd>S</kbd> <kbd>P</kbd> أدوات البورد</p></div>
+  </aside>
+</div>
 
   <div id="toast" class="toast hidden"></div>
 
