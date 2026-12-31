@@ -224,12 +224,15 @@ function fillDeviceSelectsPlaceholders() {
     if (!s.options.length || s.options[0].value === '') { s.innerHTML = ''; s.append(new Option(t(key), '')); }
   }
 }
+// Phone-as-webcam and other virtual cameras should never be the default over the laptop's own camera.
+const PHONE_CAM = /virtual|phone|mobile|droidcam|iriun|camo|epoccam|obs|galaxy|iphone|android/i;
+const byLaptopFirst = (a, b) => PHONE_CAM.test(a.label) - PHONE_CAM.test(b.label);
 async function listDevices() {
   const devs = await navigator.mediaDevices.enumerateDevices();
   const fill = (sel, kind, noneKey) => {
     const s = $(sel); const prev = s.value || localStorage.getItem(`zrec-${kind}`);
     s.innerHTML = '';
-    devs.filter((d) => d.kind === kind).forEach((d, i) => s.append(new Option(d.label || `${kind} ${i + 1}`, d.deviceId)));
+    devs.filter((d) => d.kind === kind).sort(kind === 'videoinput' ? byLaptopFirst : () => 0).forEach((d, i) => s.append(new Option(d.label || `${kind} ${i + 1}`, d.deviceId)));
     s.append(new Option(t(noneKey), ''));
     if (prev !== null && [...s.options].some((o) => o.value === prev)) s.value = prev;
   };
@@ -238,7 +241,8 @@ async function listDevices() {
 }
 async function requestDevices() {
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }).catch(() => navigator.mediaDevices.getUserMedia({ audio: true }));
+    const laptop = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'videoinput' && d.label && !PHONE_CAM.test(d.label));
+    const s = await navigator.mediaDevices.getUserMedia({ video: laptop ? { deviceId: { exact: laptop.deviceId } } : true, audio: true }).catch(() => navigator.mediaDevices.getUserMedia({ audio: true }));
     s.getTracks().forEach((tr) => tr.stop());
     hasDevicePermission = true;
     await listDevices();
