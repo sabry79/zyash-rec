@@ -279,6 +279,28 @@ function placeGraph(nodes, edges, title) {
 }
 const fromLines = (text) => { const nodes = text.split('\n').map((t, i) => ({ id: i, text: t })); return [nodes, nodes.slice(1).map((n, i) => ({ from: i, to: n.id }))]; };
 
+// The answer is a title line and one step per line; tidy whatever comes around them.
+export function tidyLines(text) {
+  return String(text).split('\n')
+    .map((l) => l.replace(/\*|#|`/g, '').replace(/^[\s\d٠-٩.)\-•–]+/, '').split(/[:：]\s+\S/)[0].replace(/[:：.]\s*$/, '').trim())
+    .filter((l) => l && l.length <= 60).slice(0, 9);
+}
+// Without the service: the steps you typed yourself, separated by lines, arrows, commas or "ثم".
+export function ownSteps(text) {
+  return String(text).split(/\n|->|→|←|،|,|؛|\s+ثم\s+|\s+وبعدين\s+/).map((t) => t.trim()).filter(Boolean).slice(0, 12);
+}
+// Pollinations: a free, open-source service that needs no key (30 drawings a day). Only the text you type is sent.
+async function askForSteps(topic) {
+  const res = await fetch('https://text.pollinations.ai/openai', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({ model: 'openai', messages: [
+      { role: 'system', content: 'ترسم مخططات. ترد بعنوان قصير في أول سطر، وبعده من 4 إلى 8 خطوات، كل خطوة في سطر من كلمتين لخمس كلمات. من غير ترقيم ولا شرح. اكتب بلغة المستخدم.' },
+      { role: 'user', content: topic }] }),
+  });
+  if (!res.ok) throw new Error(res.status === 402 || res.status === 429 ? 'حد الخدمة المجانية خلص النهارده' : `الخدمة مش متاحة (${res.status})`);
+  return tidyLines((await res.json()).choices?.[0]?.message?.content || '');
+}
+
 const TEMPLATES = {
   'رحلة العميل': () => fromLines('وعي\nاهتمام\nتفكير\nشراء\nولاء'),
   'هيكل الإعلان': () => fromLines('الهوك\nالمشكلة\nالحل\nالدليل\nالدعوة للفعل'),
@@ -289,6 +311,7 @@ const TEMPLATES = {
 /* ------------------------------------------------------------- toolbar */
 const P = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
+  ai: P('<path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z"/><path d="M18.5 15.5v5M16 18h5"/>'),
   select: P('<path d="M5 3l14 8-6 1.5L10 19z"/>'), pan: P('<path d="M8 12V5.5a1.5 1.5 0 013 0V11m0-6.5a1.5 1.5 0 013 0V11m0-5a1.5 1.5 0 013 0v8c0 4-2.5 7-6.5 7S6 18.5 4 13.5c-.5-1.5 1.5-2.5 2.5-1L8 15"/>'),
   templates: P('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M10 9v12"/>'), note: P('<path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6"/>'),
   text: P('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'), shape: P('<rect x="3" y="3" width="8" height="8" rx="1"/><circle cx="17" cy="7" r="4"/><path d="M7 14l4 7H3zM14 20l7-7M16 13h5v5"/>'),
@@ -297,7 +320,7 @@ const ICON = {
   link: P('<circle cx="6" cy="18" r="3"/><rect x="14" y="3" width="7" height="7" rx="1"/><path d="M6 15V9a3 3 0 013-3h2M14 17h6m-3-3l3 3-3 3"/>'),
   more: P('<path d="M12 5v14M5 12h14"/>'), undo: P('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>'), redo: P('<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/>'),
 };
-const TOOLS = [['select', 'تحديد وتحريك (V)'], ['pan', 'تحريك البورد (H)'], ['templates', 'قوالب'], ['note', 'ورقة ملاحظة (N)'], ['text', 'نص (T)'], ['shape', 'أشكال وأسهم (S)'], ['pen', 'أقلام (P)'], ['frame', 'إطار (F)'], ['sticker', 'ستيكرز'], ['comment', 'تعليق (C)'], ['link', 'وصّل عنصرين (L)'], ['more', 'صورة ومسح']];
+const TOOLS = [['ai', 'ارسم بالـ AI'], ['select', 'تحديد وتحريك (V)'], ['pan', 'تحريك البورد (H)'], ['templates', 'قوالب'], ['note', 'ورقة ملاحظة (N)'], ['text', 'نص (T)'], ['shape', 'أشكال وأسهم (S)'], ['pen', 'أقلام (P)'], ['frame', 'إطار (F)'], ['sticker', 'ستيكرز'], ['comment', 'تعليق (C)'], ['link', 'وصّل عنصرين (L)'], ['more', 'صورة ومسح']];
 const GROUP = { pen: 'pen', hl: 'pen', eraser: 'pen', shape: 'shape', arrow: 'shape', line: 'shape' };
 
 function setTool(t) { tool = t; if (t !== 'select') selected = null; syncUI(); }
@@ -334,6 +357,28 @@ function open(id, b) {
     swatches(f, INK, () => color, paint);
   }); }
   else if (id === 'sticker') { setTool('sticker'); flyout(b, (f) => grid(f, STICKERS.map((s) => [s, s, () => { sticker = s; setTool('sticker'); }]))); }
+  else if (id === 'ai') flyout(b, (f) => {
+    f.classList.add('bd-ai');
+    f.append(el('b', '', '✨ ارسم بالـ AI'));
+    const ta = el('textarea'); ta.dir = 'auto'; ta.placeholder = 'مثال: رحلة العميل لمنتج عسل طبيعي'; f.append(ta);
+    const status = el('div', 'small', 'خدمة مجانية من غير مفتاح. الكلام اللي تكتبه بس هو اللي بيتبعت ليها.');
+    const put = (title, steps) => { placeGraph(...fromLines(steps.join('\n')), title); closeFlyout(); setTool('select'); };
+    const go = btn(f, 'ارسم', '', async () => {
+      const topic = ta.value.trim(); if (!topic) return;
+      go.disabled = true; status.textContent = 'بيرسم…';
+      try {
+        const [title, ...steps] = await askForSteps(topic);
+        if (!steps.length) throw new Error('الرد طلع فاضي');
+        put(title, steps);
+      } catch (e) {
+        const mine = ownSteps(topic);
+        if (mine.length > 1) { put('', mine); return; }
+        status.textContent = `${e.name === 'TimeoutError' || e.name === 'TypeError' ? 'مفيش نت أو الخدمة مش بترد' : e.message}. اكتب خطواتك بنفسك (كل خطوة في سطر) ودوس ارسم.`;
+        go.disabled = false;
+      }
+    }, 'primary');
+    f.append(status);
+  });
   else if (id === 'templates') flyout(b, (f) => { Object.entries(TEMPLATES).forEach(([name, make]) => btn(f, name, name, () => { placeGraph(...make(), name); closeFlyout(); setTool('select'); }, 'bd-item')); });
   else if (id === 'more') flyout(b, (f) => {
     const pick = el('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true; pick.onchange = () => { addImage(pick.files[0]); closeFlyout(); }; f.append(pick);

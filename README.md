@@ -86,3 +86,8 @@ Run locally with `npx serve .` (or `python3 -m http.server`) and open `http://lo
 - بعد ما تختار الشاشة، اضغط "اعرض الكاميرا العايمة وابدأ" (Chrome / Edge). لو مشارك الشاشة كلها، النافذة العايمة نفسها هي اللي بتظهر في الفيديو.
 - "لينك مشاركة" بيرفع الفيديو على Google Drive بتاعك ويعمل لينك أي حد معاه يقدر يتفرج. محتاج `GOOGLE_CLIENT_ID` في `config.js`.
 - القفل (دخول بحساب Google بتاعك بس) بيشتغل لما `OWNER_SHA256` يتحط في `config.js`. هو قفل للواجهة، مش بيمنع حد ينسخ الكود العام.
+
+## Captions, backgrounds, drawing
+- **Captions** (installed Windows program): [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) with the `small-q5_1` model, about 190 MB downloaded once, about 0.5 GB of memory only while captioning.
+- **Camera backgrounds**: [MediaPipe](https://github.com/google-ai-edge/mediapipe) selfie segmentation (Apache-2.0), in `vendor/mediapipe/`. Runs on your device.
+- **AI drawing**: the free [Pollinations](https://github.com/pollinations/pollinations) text service, no key, limited per day. Only the text you type is sent. Without it, your own lines become the diagram.

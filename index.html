@@ -18,6 +18,7 @@
     <button class="tab active" data-view="setup"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5" class="fill"/></svg><span data-i18n="nav_record">تسجيل جديد</span></button>
     <button class="tab" data-view="board"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21l4-4 4 4M7 12l3-3 2 2 4-4"/></svg><span>وايت بورد</span></button>
     <button class="tab" data-view="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span data-i18n="nav_library">مكتبتي</span></button>
+    <button class="tab" data-view="links"><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/></svg><span>لينكاتي</span></button>
     <button id="langBtn" class="rail-lang" title="Language">English</button>
   </nav>
   <div class="panel">
@@ -62,6 +63,11 @@
             <span data-i18n="camera">الكاميرا</span>
             <select id="camSelect"></select>
           </label>
+          <label class="field">
+            <span>خلفية الكاميرا</span>
+            <select id="bgSelect"></select>
+          </label>
+          <input type="file" id="bgFile" accept="image/*" hidden>
           <label class="field">
             <span data-i18n="mic">المايك</span>
             <select id="micSelect"></select>
@@ -179,13 +185,12 @@
           <h2 class="mt">قبل الـ Export: اختار</h2>
           <div class="ai-box">
             <label><input type="radio" name="aiMode" value="none" checked> الفيديو زي ما هو</label>
-            <label><input type="radio" name="aiMode" value="captions"> كابشن عربي تحت الكلام</label>
-            <label><input type="radio" name="aiMode" value="english"> صوت إنجليزي بنفس صوتي</label>
-            <div id="keyRow" class="hidden">
-              <input id="elevenKey" type="password" autocomplete="off" placeholder="مفتاح ElevenLabs API">
-              <div class="muted small">بيتحفظ على جهازك. الخاصيتين بيبعتوا التسجيل لـ ElevenLabs وبيستهلكوا من رصيد حسابك.</div>
-            </div>
+            <label><input type="radio" name="aiMode" value="ar"> كابشن عربي</label>
+            <label><input type="radio" name="aiMode" value="en"> كابشن إنجليزي (وانت بتتكلم عربي)</label>
+            <small class="muted">بيشتغل على جهازك، والرام بيرجع أول ما يخلص.</small>
             <button id="aiExportBtn" class="primary">Export</button>
+            <textarea id="cueBox" class="hidden" rows="8"></textarea>
+            <button id="burnBtn" class="primary hidden">احفظ الفيديو بالكابشن</button>
             <div id="aiStatus" class="muted small"></div>
           </div>
           <h2 class="mt" data-i18n="export">تصدير</h2>
@@ -209,11 +214,24 @@
         <h2 data-i18n="my_recordings">تسجيلاتي</h2>
         <span class="muted small" id="storageInfo"></span>
       </div>
+      <input id="libSearch" class="search" type="text" placeholder="🔍 دوّر باسم التسجيل" dir="auto">
       <div id="libEmpty" class="empty muted" data-i18n="lib_empty">لسه مفيش تسجيلات. ابدأ أول تسجيل من "تسجيل جديد".</div>
       <div id="libGrid" class="lib-grid"></div>
       <p class="muted small" data-i18n="lib_note">التسجيلات محفوظة جوه المتصفح ده على الجهاز ده بس. لو مسحت بيانات المتصفح هتتمسح، فحمّل اللي محتاجه.</p>
     </section>
   
+    <section id="view-links" class="view">
+      <div class="lib-head"><h2>لينكاتي</h2><span class="muted small">اللينكات اللي هتشرح عليها</span></div>
+      <form id="linkForm" class="card link-form">
+        <input id="linkTitle" type="text" placeholder="اسم اللينك (اختياري)" dir="auto">
+        <input id="linkUrl" type="text" placeholder="https://..." dir="ltr" required>
+        <button class="primary" type="submit">احفظ</button>
+      </form>
+      <input id="linkSearch" class="search" type="text" placeholder="🔍 دوّر في اللينكات" dir="auto">
+      <div id="linkEmpty" class="empty muted">لسه مفيش لينكات.</div>
+      <div id="linkList" class="link-list"></div>
+    </section>
+
     <section id="view-board" class="view">
       <div class="board-head"><b>الوايت بورد</b><button id="boardRecordBtn" class="primary"><span class="rec-dot"></span> سجّل وأنا بشرح</button></div>
       <div id="soloWrap" class="stage-wrap board-page"><canvas id="boardCanvas" width="1920" height="1080"></canvas></div>
@@ -227,6 +245,7 @@
       <button data-quick="screen-cam"><i class="q-rec"></i>سجّل الشاشة</button>
       <button data-quick="cam"><i>📷</i>الكاميرا بس</button>
       <button data-quick="board-page"><i>🧑‍🏫</i>وايت بورد</button>
+      <button data-quick="links"><i>🔗</i>لينكاتي</button>
       <button type="button" id="prompterBtn" class="desk-only hidden"><i>📜</i>الملقّن</button>
       <button type="button" id="snapBtn" class="desk-only hidden"><i>📸</i>لقطة شاشة</button>
     </div>

@@ -4,6 +4,8 @@
 
 import { drawBoard, boardDown, boardMove, boardUp, boardWheel, addImage, buildToolbar, attachBoard, closeEditor as closeBoardEditor } from './board.js';
 import { initExport } from './ai.js';
+import { withBackground, initBackgroundPicker } from './bg.js';
+import { initLinks } from './links.js';
 import { ADHKAR } from './adhkar.js';
 import { initLock, shareReady, shareToDrive } from './share.js';
 
@@ -263,7 +265,9 @@ $('#camSelect').addEventListener('change', (e) => { localStorage.setItem('zrec-v
 $('#micSelect').addEventListener('change', (e) => { localStorage.setItem('zrec-audioinput', e.target.value); startPreviews(); });
 $('#optMirror').addEventListener('change', () => $('.cam-preview-wrap').classList.toggle('mirror', $('#optMirror').checked));
 
+let previewBg = null, previewRun = 0;
 function stopPreviews() {
+  previewRun += 1; previewBg?.stop(); previewBg = null;
   previewCamStream?.getTracks().forEach((tr) => tr.stop());
   previewMicStream?.getTracks().forEach((tr) => tr.stop());
   previewCamStream = previewMicStream = null;
@@ -279,7 +283,11 @@ async function startPreviews() {
   try {
     if (camId) {
       previewCamStream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: camId }, width: { ideal: 640 }, height: { ideal: 480 } } });
-      $('#camPreview').srcObject = previewCamStream;
+      const run = previewRun;
+      const bg = await withBackground(previewCamStream, { mirror: $('#optMirror').checked });
+      if (run !== previewRun) { bg.stop(); return; }
+      previewBg = bg;
+      $('#camPreview').srcObject = bg.stream;
       $('.cam-preview-wrap').classList.add('on');
       $('.cam-preview-wrap').classList.toggle('mirror', $('#optMirror').checked);
     }
@@ -357,7 +365,8 @@ async function startRecording() {
       s.camStream = await navigator.mediaDevices.getUserMedia({
         video: { deviceId: { exact: $('#camSelect').value }, width: { ideal: m === 'cam' ? (quality === 1080 ? 1920 : 1280) : 1280 }, height: { ideal: m === 'cam' ? quality : 720 }, frameRate: { ideal: 30 } },
       });
-      s.camVideo = await makeVideo(s.camStream);
+      s.bg = await withBackground(s.camStream, { mirror: $('#optMirror').checked, onDemand: true });
+      s.camVideo = await makeVideo(s.bg.stream);
     }
     if (micId) {
       s.micStream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: micId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -458,6 +467,7 @@ function bubbleGeom(s) {
 }
 
 function drawCover(ctx, video, x, y, w, h, mirror) {
+  rec?.bg?.keepAlive();
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return;
   const scale = Math.max(w / vw, h / vh);
   const sw = w / scale, sh = h / scale, sx = (vw - sw) / 2, sy = (vh - sh) / 2;
@@ -532,7 +542,7 @@ function toggleBoard() {
   refreshStageButtons();
 }
 buildToolbar($('#boardBar'), $('#stageCanvas'));
-initExport({ getRecording: () => editorRec, download: (b, f) => downloadBlob(b, f), toast: (m, e) => toast(m, e), name: (r) => safeName(r.name) });
+var resetCaptions = initExport({ getRecording: () => editorRec, download: (b, f) => downloadBlob(b, f), toast: (m, e) => toast(m, e), name: (r) => safeName(r.name) });
 document.addEventListener('paste', (e) => { if (rec?.showBoard || currentView === 'board') addImage([...e.clipboardData.files][0]); });
 function toggleMic() { if (!rec?.micGain) return; rec.micMuted = !rec.micMuted; rec.micGain.gain.value = rec.micMuted ? 0 : 1; refreshStageButtons(); }
 
@@ -616,7 +626,8 @@ async function openFloating() {
       button{border:0;border-radius:8px;padding:8px 10px;cursor:pointer;font:inherit;background:#2a2f3a;color:#fff} #ps{background:#ff4d5e;font-weight:600}
     </style><div class="bar"><span id="pd" class="dot"></span><span id="pt">00:00</span><button id="pp"></button><button id="ps"></button></div>`;
     if (cam) {
-      const v = d.createElement('video'); v.id = 'pv'; v.muted = true; v.autoplay = true; v.playsInline = true; v.srcObject = s.camStream;
+      const v = d.createElement('video'); v.id = 'pv'; v.muted = true; v.autoplay = true; v.playsInline = true; v.srcObject = s.bg?.stream || s.camStream;
+      const alive = setInterval(() => (rec === s && pipWin ? s.bg?.keepAlive() : clearInterval(alive)), 500);
       v.style.borderRadius = s.bubble.shape === 'circle' ? '50%' : '18%';
       if (s.mirror) v.style.transform = 'scaleX(-1)';
       d.body.prepend(v); v.play().catch(() => {});
@@ -645,6 +656,7 @@ function beforeUnload(e) { if (rec) { e.preventDefault(); e.returnValue = ''; } 
 function cleanupStreams(s) {
   for (const st of [s.displayStream, s.camStream, s.micStream]) st?.getTracks().forEach((tr) => tr.stop());
   s.outStream?.getTracks().forEach((tr) => tr.stop());
+  s.bg?.stop();
   s.audioCtx?.close().catch(() => {});
 }
 
@@ -683,8 +695,9 @@ async function renderLibrary() {
   const all = (await dbAll()).sort((a, b) => b.createdAt - a.createdAt);
   grid.innerHTML = '';
   $('#libEmpty').classList.toggle('hidden', all.length > 0);
+  const query = $('#libSearch').value.trim().toLowerCase();
   const dateFmt = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-  for (const r of all) {
+  for (const r of all.filter((x) => x.name.toLowerCase().includes(query))) {
     const card = document.createElement('div'); card.className = 'rec-card'; card.tabIndex = 0;
     const thumb = document.createElement('div'); thumb.className = 'rec-thumb';
     if (r.thumb) thumb.style.backgroundImage = `url("${r.thumb}")`;
@@ -733,8 +746,10 @@ async function openEditor(id) {
     }
   }, { once: true });
 }
+
 function closeEditor() {
   if (!editorRec) return;
+  resetCaptions?.();
   player.pause(); player.removeAttribute('src'); player.load();
   if (editorURL) URL.revokeObjectURL(editorURL);
   editorURL = null; editorRec = null;
@@ -986,7 +1001,7 @@ async function refreshWidgets() {
     box.onclick = () => (last ? openEditor(last.id) : quickRecord('screen-cam'));
   } catch (e) { console.warn(e); }
 }
-document.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('click', () => (b.dataset.quick === 'board-page' ? show('board') : quickRecord(b.dataset.quick))));
+document.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('click', () => (b.dataset.quick === 'board-page' ? show('board') : b.dataset.quick === 'links' ? show('links') : quickRecord(b.dataset.quick))));
 onView(currentView);
 
 /* ------------------------------------------------------- markers, adhkar */
@@ -1009,3 +1024,9 @@ if (desktop) {
   desktop.dhikrEvery().then((m) => { $('#dhikrEvery').value = String(m); });
   $('#dhikrEvery').addEventListener('change', (e) => desktop.dhikrEvery(Number(e.target.value)));
 }
+
+/* ------------------------------------------- backgrounds, links, search */
+initBackgroundPicker($('#bgSelect'), $('#bgFile'), () => startPreviews(), (m, e) => toast(m, e));
+$('#optMirror').addEventListener('change', () => startPreviews());
+$('#libSearch').addEventListener('input', () => renderLibrary());
+initLinks((m, e) => toast(m, e));

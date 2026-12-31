@@ -1,49 +1,51 @@
-// Arabic captions and English voice-over, both through the user's own ElevenLabs account.
-// The recording is sent to ElevenLabs only when the user presses the export button with one of these chosen.
-const API = 'https://api.elevenlabs.io/v1';
-const KEY = 'zrec-eleven-key';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Arabic captions, or English captions of Arabic speech, with open-source Whisper run by the installed program
+// with whisper.cpp. No account, no key, the recording never leaves the computer. The model (about 190 MB) downloads once.
+try { localStorage.removeItem('zrec-eleven-key'); } catch {}
 
-async function call(path, key, init = {}) {
-  const res = await fetch(API + path, { ...init, headers: { 'xi-api-key': key } });
-  if (!res.ok) {
-    let msg = '';
-    try { const d = (await res.json()).detail; msg = typeof d === 'string' ? d : d?.message || JSON.stringify(d); } catch {}
-    throw new Error(res.status === 401 ? `المفتاح مرفوض أو ملوش صلاحية. ${msg}` : `ElevenLabs ${res.status}: ${msg}`);
-  }
-  return res;
-}
-
-export function toCues(words) {
+// Whisper returns sentences; cut them into short captions and share their time by length.
+export function splitCues(chunks, duration) {
   const cues = [];
-  let cur = null;
-  for (const w of words.filter((x) => x.type === 'word')) {
-    if (cur && (cur.count >= 7 || w.start - cur.end > 0.8 || w.end - cur.start > 3.5 || /[.؟?!،]$/.test(cur.text))) { cues.push(cur); cur = null; }
-    if (!cur) cur = { start: w.start, end: w.end, text: w.text, count: 1 };
-    else { cur.end = w.end; cur.text += ` ${w.text}`; cur.count += 1; }
+  for (const c of chunks) {
+    const [start, end] = [c.timestamp?.[0] ?? 0, c.timestamp?.[1] ?? duration];
+    const words = String(c.text).trim().split(/\s+/).filter(Boolean);
+    if (!words.length) continue;
+    const parts = [];
+    for (let i = 0; i < words.length; i += 8) parts.push(words.slice(i, i + 8).join(' '));
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    let at = start;
+    for (const text of parts) { const span = ((end - start) * text.length) / total; cues.push({ start: at, end: at + span, text }); at += span; }
   }
-  if (cur) cues.push(cur);
   return cues;
 }
 
 const stamp = (t) => new Date(Math.round(t * 1000)).toISOString().slice(11, 23).replace('.', ',');
 export const toSRT = (cues) => cues.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${c.text}\n`).join('\n');
 
-async function transcribe(blob, key) {
-  const form = new FormData();
-  form.append('model_id', 'scribe_v2');
-  form.append('language_code', 'ar');
-  form.append('file', blob, blob.type.includes('mp4') ? 'rec.mp4' : 'rec.webm');
-  const out = await (await call('/speech-to-text', key, { method: 'POST', body: form })).json();
-  const cues = toCues(out.words || []);
-  if (!cues.length) throw new Error('مفيش كلام واضح في التسجيل');
-  return cues;
+async function samples(blob) {
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  try {
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const out = new Float32Array(buf.length);
+    for (let ch = 0; ch < buf.numberOfChannels; ch += 1) buf.getChannelData(ch).forEach((v, i) => { out[i] += v / buf.numberOfChannels; });
+    return out;
+  } catch { throw new Error('التسجيل مفيهوش صوت أقدر أقراه'); } finally { ctx.close(); }
+}
+
+// 16 kHz mono WAV, which the speech engine reads.
+export function toWav(data) {
+  const view = new DataView(new ArrayBuffer(44 + data.length * 2));
+  const tag = (at, t) => [...t].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  tag(0, 'RIFF'); view.setUint32(4, 36 + data.length * 2, true); tag(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); tag(36, 'data'); view.setUint32(40, data.length * 2, true);
+  for (let i = 0; i < data.length; i += 1) view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, data[i])) * 32767, true);
+  return view.buffer;
 }
 
 function drawCaption(ctx, W, H, text) {
   const size = Math.round(H * 0.045);
   ctx.font = `600 ${size}px Alexandria, "Segoe UI", sans-serif`;
-  ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.direction = /[\u0600-\u06FF]/.test(text) ? 'rtl' : 'ltr'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const lines = [''];
   for (const word of text.split(' ')) {
     const next = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
@@ -95,52 +97,53 @@ async function burn(blob, cues, duration, onProgress) {
   return new Blob(chunks, { type: mime.split(';')[0] });
 }
 
-async function dub(blob, key, say) {
-  const form = new FormData();
-  form.append('file', blob, blob.type.includes('mp4') ? 'rec.mp4' : 'rec.webm');
-  form.append('source_lang', 'ar');
-  form.append('target_lang', 'en');
-  form.append('num_speakers', '1');
-  const { dubbing_id: id } = await (await call('/dubbing', key, { method: 'POST', body: form })).json();
-  for (let i = 0; i < 360; i += 1) {
-    const info = await (await call(`/dubbing/${id}`, key)).json();
-    if (info.status === 'dubbed') return (await call(`/dubbing/${id}/audio/en`, key)).blob();
-    if (info.status === 'failed') throw new Error(info.error || 'الدبلجة فشلت');
-    say(`بيتعمل الصوت الإنجليزي… (${i * 5} ثانية)`);
-    await sleep(5000);
-  }
-  throw new Error('الدبلجة أخدت وقت أطول من المتوقع');
-}
-
 export function initExport({ getRecording, download, toast, name }) {
   const $ = (s) => document.querySelector(s);
-  const keyInput = $('#elevenKey');
-  try { keyInput.value = localStorage.getItem(KEY) || ''; } catch {}
-  keyInput.addEventListener('change', () => { try { localStorage.setItem(KEY, keyInput.value.trim()); } catch {} });
   const mode = () => $('input[name=aiMode]:checked').value;
-  document.querySelectorAll('input[name=aiMode]').forEach((r) => r.addEventListener('change', () => $('#keyRow').classList.toggle('hidden', mode() === 'none')));
   const say = (t) => { $('#aiStatus').textContent = t; };
+  const ext = (b) => (b.type.includes('mp4') ? 'mp4' : 'webm');
+  let draft = null; // captions waiting for the user's corrections
+  const reset = () => { draft = null; $('#cueBox').classList.add('hidden'); $('#burnBtn').classList.add('hidden'); say(''); };
+  document.querySelectorAll('input[name=aiMode]').forEach((r) => r.addEventListener('change', reset));
+  const busy = (on) => { $('#aiExportBtn').disabled = on; $('#burnBtn').disabled = on; };
+
+  let status = null;
+  window.desktop?.onCaptionStatus?.((m) => status && status(m));
+
   $('#aiExportBtn').addEventListener('click', async () => {
     const rec = getRecording(); if (!rec) return;
-    const choice = mode(), base = name(rec), ext = (b) => (b.type.includes('mp4') ? 'mp4' : 'webm');
-    if (choice === 'none') { download(rec.blob, `${base}.${ext(rec.blob)}`); return; }
-    const key = keyInput.value.trim();
-    if (!key) { toast('حط مفتاح ElevenLabs الأول', true); keyInput.focus(); return; }
-    const btn = $('#aiExportBtn'); btn.disabled = true;
+    const choice = mode();
+    if (choice === 'none') { download(rec.blob, `${name(rec)}.${ext(rec.blob)}`); return; }
+    reset(); busy(true);
     try {
-      if (choice === 'captions') {
-        say('بيتكتب الكلام…');
-        const cues = await transcribe(rec.blob, key);
-        download(new Blob(['\ufeff', toSRT(cues)], { type: 'text/plain' }), `${base}.ar.srt`);
-        const video = await burn(rec.blob, cues, rec.duration, (p) => say(`بيتحط الكابشن على الفيديو… ${Math.round(p * 100)}%`));
-        download(video, `${base} - captions.${ext(video)}`);
-      } else {
-        say('بيترفع التسجيل…');
-        const video = await dub(rec.blob, key, say);
-        download(video, `${base} - English.${ext(video.type ? video : rec.blob)}`);
-      }
-      say('خلص ✅');
-    } catch (e) { console.error(e); say(''); toast(e.message || String(e), true); }
-    btn.disabled = false;
+      say('بيجهّز الصوت…');
+      if (!window.desktop?.captions) throw new Error('الكابشن بيشتغل في برنامج Recora على الويندوز');
+      status = say;
+      const chunks = await window.desktop.captions({ wav: toWav(await samples(rec.blob)), task: choice === 'en' ? 'translate' : 'transcribe' });
+      const cues = splitCues(chunks, rec.duration);
+      if (!cues.length) throw new Error('مفيش كلام واضح في التسجيل');
+      draft = { id: rec.id, cues, lang: choice };
+      const box = $('#cueBox'); box.value = cues.map((c) => c.text).join('\n'); box.dir = choice === 'en' ? 'ltr' : 'rtl';
+      box.classList.remove('hidden'); $('#burnBtn').classList.remove('hidden');
+      say('راجع السطور وصلّح اللي محتاج (كل سطر كابشن، متغيّرش عددهم)، وبعدين دوس الزرار.');
+    } catch (e) { console.error(e); say(''); toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
+    status = null;
+    busy(false);
   });
+
+  $('#burnBtn').addEventListener('click', async () => {
+    const rec = getRecording(); if (!rec || !draft || draft.id !== rec.id) { reset(); return; }
+    const lines = $('#cueBox').value.split('\n');
+    const cues = draft.cues.map((c, i) => ({ ...c, text: (lines[i] || '').trim() })).filter((c) => c.text);
+    const base = `${name(rec)}.${draft.lang}`;
+    busy(true);
+    try {
+      download(new Blob(['\ufeff', toSRT(cues)], { type: 'text/plain' }), `${base}.srt`);
+      const video = await burn(rec.blob, cues, rec.duration, (p) => say(`بيتحط الكابشن على الفيديو… ${Math.round(p * 100)}%`));
+      download(video, `${base} - captions.${ext(video)}`);
+      say('خلص ✅');
+    } catch (e) { console.error(e); say(''); toast(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); }
+    busy(false);
+  });
+  return reset;
 }

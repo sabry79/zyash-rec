@@ -224,3 +224,12 @@ body[data-view=board] .panel-head { margin-bottom:8px; }
 .dhikr label { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted); margin-top:6px; } .dhikr #dhikrEvery { margin:0; flex:1; padding:4px 8px; font-size:12px; }
 .side { gap:12px; } .clock { padding:8px 16px; } #clock { font-size:24px; } .quick { gap:7px; } .quick button { padding:7px 12px; }
 @media (max-height:920px) { .side .tip { display:none; } }
+#cueBox { width:100%; font:inherit; font-size:13px; line-height:1.8; padding:8px; border-radius:12px; border:0; background:var(--panel); color:var(--text); box-shadow:var(--in); resize:vertical; }
+.bd-tools button[data-tool=ai] { background:#ffe95c; }
+.bd-ai { width:270px; } .bd-ai textarea { font:inherit; font-size:13px; padding:8px; border-radius:10px; border:1px solid #d5d8e2; background:#fff; color:#1f2330; width:100%; height:90px; resize:vertical; }
+.bd .primary { background:linear-gradient(135deg,var(--accent),var(--accent-2)); color:#fff; padding:9px; }
+.search, .link-form input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:12px; border:0; font:inherit; background:var(--panel); color:var(--text); box-shadow:var(--in); margin-bottom:10px; }
+.link-form { display:flex; flex-direction:column; gap:0; margin-bottom:12px; }
+.link-list { display:flex; flex-direction:column; gap:8px; }
+.link-row { display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:14px; background:var(--panel); box-shadow:var(--in); }
+.link-text { flex:1; min-width:0; display:flex; flex-direction:column; } .link-text small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.6; }
