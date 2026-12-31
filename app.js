@@ -153,6 +153,7 @@ async function saveRecording({ blob, mime, duration, thumb, name, width, height,
   if (window.desktop) {
     try {
       const { file, drive } = await window.desktop.recordsSave({ name: rec.name, ext: extFor(rec.mime), data: await blob.arrayBuffer() });
+      rec.drivePath = file; await dbPut(rec);
       setTimeout(() => toast(`${drive ? 'اتحفظ على Drive' : 'اتحفظ على الجهاز (Drive مش موجود)'}: ${iso(file)}`, !drive), 100);
     } catch (e) { console.error(e); setTimeout(() => toast(t('err_generic', { msg: e.message }), true), 100); }
   }
@@ -594,7 +595,7 @@ let floatOn = false;
 function syncFloat() {
   if (floatOn && rec) desktop.sendState({ time: fmtTime(elapsed(rec)), paused: rec.paused, camVisible: rec.camVisible });
 }
-desktop?.onAction((a) => { if (a === 'pause') togglePause(); else if (a === 'stop') finishRecording(); else if (a === 'board') toggleBoard(); });
+desktop?.onAction((a) => { if (!rec) return; if (a === 'pause') togglePause(); else if (a === 'stop') finishRecording(); else if (a === 'board') toggleBoard(); });
 async function openFloating() {
   if (!('documentPictureInPicture' in window)) { toast(t('pip_unsupported'), true); return; }
   const s = rec; if (!s) return;
@@ -867,7 +868,19 @@ $('#toMp4Btn').addEventListener('click', async () => {
 if (globalThis.chrome?.downloads) $('#shareBtn').classList.add('hidden');
 if (desktop) {
   $('#pipBtn').remove();
-  $('#shareBtn').classList.add('hidden'); // Google sign-in does not work inside the program
+  // Inside the program the link comes from Google Drive for desktop, which uploads the saved file.
+  const share = $('#shareBtn').cloneNode(false);
+  share.removeAttribute('data-i18n'); share.textContent = 'انسخ لينك Drive'; $('#shareBtn').replaceWith(share);
+  share.addEventListener('click', async () => {
+    const r = editorRec; if (!r) return;
+    share.disabled = true; share.textContent = 'بيجيب اللينك…';
+    try {
+      if (!r.drivePath) { r.drivePath = (await desktop.recordsSave({ name: r.name, ext: extFor(r.mime), data: await r.blob.arrayBuffer() })).file; await dbPut(r); }
+      const res = await desktop.driveLink(r.drivePath);
+      toast(res.url ? 'اللينك اتنسخ ✓' : res.error, !res.url);
+    } catch (e) { console.error(e); toast(t('err_generic', { msg: e.message }), true); }
+    finally { share.disabled = false; share.textContent = 'انسخ لينك Drive'; }
+  });
   const bar = document.createElement('div'); bar.className = 'row wrap records-bar';
   const info = document.createElement('span'); info.className = 'muted small';
   const paint = async () => { const i = await desktop.recordsInfo(); info.textContent = `${i.drive ? 'Google Drive' : 'على الجهاز'}: ${iso(i.dir)}`; };

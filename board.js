@@ -1,6 +1,7 @@
 // Recora whiteboard. It draws into the recording canvas, so whatever you sketch is in the video.
 // The toolbars are plain HTML over the canvas, so they never show up in the recording.
-const KEY = 'zrec-board', AIKEY = 'recora-claude-key';
+const KEY = 'zrec-board';
+try { localStorage.removeItem('recora-claude-key'); } catch {}
 const INK = ['#111827', '#ef4444', '#2563eb', '#16a34a', '#f59e0b', '#8b5cf6'];
 const NOTES = ['#fde68a', '#fecaca', '#bfdbfe', '#bbf7d0', '#ddd6fe', '#fed7aa'];
 const STICKERS = ['👍', '🔥', '⭐', '✅', '❌', '❓', '💡', '🚀', '🎯', '❤️', '👀', '💰'];
@@ -251,6 +252,12 @@ export function addImage(file) {
   reader.readAsDataURL(file);
 }
 
+function exportImage() {
+  const c = document.createElement('canvas'); c.width = 1920; c.height = 1080;
+  const keep = selected; selected = null; drawBoard(c.getContext('2d'), c); selected = keep; placeSelection();
+  c.toBlob((blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Recora board ${new Date().toISOString().slice(0, 10)}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); });
+}
+
 /* ------------------------------------------------------------ diagrams */
 // Lay nodes out in levels following the arrows (top to bottom).
 function placeGraph(nodes, edges, title) {
@@ -270,20 +277,7 @@ function placeGraph(nodes, edges, title) {
   edges.forEach((e) => ids.has(e.from) && ids.has(e.to) && items.push({ id: uid(), type: 'link', from: ids.get(e.from), to: ids.get(e.to), text: e.text || '', color: INK[0], width: 3 }));
   fit();
 }
-const fromLines = (text) => { const nodes = text.split('\n').map((l) => l.trim()).filter(Boolean).map((t, i) => ({ id: i, text: t })); return [nodes, nodes.slice(1).map((n, i) => ({ from: i, to: n.id }))]; };
-
-async function askClaude(prompt, key) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: 'claude-sonnet-5-6', max_tokens: 4000, messages: [{ role: 'user', content:
-      `Turn this request into a diagram. Reply with JSON only, no prose: {"title":string,"nodes":[{"id":string,"text":short string,"shape":"round"|"rect"|"ellipse"|"diamond"|"note"}],"edges":[{"from":id,"to":id,"text":optional short label}]}. At most 14 nodes. Use the language of the request.\n\nRequest: ${prompt}` }] }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error?.message || `HTTP ${res.status}`);
-  const text = data.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-}
+const fromLines = (text) => { const nodes = text.split('\n').map((t, i) => ({ id: i, text: t })); return [nodes, nodes.slice(1).map((n, i) => ({ from: i, to: n.id }))]; };
 
 const TEMPLATES = {
   'رحلة العميل': () => fromLines('وعي\nاهتمام\nتفكير\nشراء\nولاء'),
@@ -295,7 +289,6 @@ const TEMPLATES = {
 /* ------------------------------------------------------------- toolbar */
 const P = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
-  ai: P('<path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z"/><path d="M18.5 15.5v5M16 18h5"/>'),
   select: P('<path d="M5 3l14 8-6 1.5L10 19z"/>'), pan: P('<path d="M8 12V5.5a1.5 1.5 0 013 0V11m0-6.5a1.5 1.5 0 013 0V11m0-5a1.5 1.5 0 013 0v8c0 4-2.5 7-6.5 7S6 18.5 4 13.5c-.5-1.5 1.5-2.5 2.5-1L8 15"/>'),
   templates: P('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M10 9v12"/>'), note: P('<path d="M4 4h16v10l-6 6H4z"/><path d="M14 20v-6h6"/>'),
   text: P('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'), shape: P('<rect x="3" y="3" width="8" height="8" rx="1"/><circle cx="17" cy="7" r="4"/><path d="M7 14l4 7H3zM14 20l7-7M16 13h5v5"/>'),
@@ -304,7 +297,7 @@ const ICON = {
   link: P('<circle cx="6" cy="18" r="3"/><rect x="14" y="3" width="7" height="7" rx="1"/><path d="M6 15V9a3 3 0 013-3h2M14 17h6m-3-3l3 3-3 3"/>'),
   more: P('<path d="M12 5v14M5 12h14"/>'), undo: P('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/>'), redo: P('<path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/>'),
 };
-const TOOLS = [['ai', 'ارسم بالـ AI'], ['select', 'تحديد وتحريك (V)'], ['pan', 'تحريك البورد (H)'], ['templates', 'قوالب'], ['note', 'ورقة ملاحظة (N)'], ['text', 'نص (T)'], ['shape', 'أشكال وأسهم (S)'], ['pen', 'أقلام (P)'], ['frame', 'إطار (F)'], ['sticker', 'ستيكرز'], ['comment', 'تعليق (C)'], ['link', 'وصّل عنصرين (L)'], ['more', 'صورة ومسح']];
+const TOOLS = [['select', 'تحديد وتحريك (V)'], ['pan', 'تحريك البورد (H)'], ['templates', 'قوالب'], ['note', 'ورقة ملاحظة (N)'], ['text', 'نص (T)'], ['shape', 'أشكال وأسهم (S)'], ['pen', 'أقلام (P)'], ['frame', 'إطار (F)'], ['sticker', 'ستيكرز'], ['comment', 'تعليق (C)'], ['link', 'وصّل عنصرين (L)'], ['more', 'صورة ومسح']];
 const GROUP = { pen: 'pen', hl: 'pen', eraser: 'pen', shape: 'shape', arrow: 'shape', line: 'shape' };
 
 function setTool(t) { tool = t; if (t !== 'select') selected = null; syncUI(); }
@@ -345,26 +338,8 @@ function open(id, b) {
   else if (id === 'more') flyout(b, (f) => {
     const pick = el('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true; pick.onchange = () => { addImage(pick.files[0]); closeFlyout(); }; f.append(pick);
     btn(f, '🖼️ أضف صورة (أو Ctrl+V)', '', () => pick.click(), 'bd-item');
+    btn(f, '📥 احفظ البورد كصورة', '', () => { exportImage(); closeFlyout(); }, 'bd-item');
     btn(f, '🗑️ امسح البورد كله', '', () => { snapshot(); items = []; selected = null; view = { x: 0, y: 0, zoom: 1 }; save(); closeFlyout(); }, 'bd-item');
-  });
-  else if (id === 'ai') flyout(b, (f) => {
-    f.classList.add('bd-ai');
-    f.append(el('b', '', '✨ ارسم بالـ AI'));
-    const ta = el('textarea'); ta.dir = 'auto'; ta.placeholder = 'مثال: فانل لمنتج مكمل غذائي من الإعلان للشراء'; f.append(ta);
-    const key = el('input'); key.type = 'password'; key.autocomplete = 'off'; key.placeholder = 'مفتاح Claude API (sk-ant-…)';
-    try { key.value = localStorage.getItem(AIKEY) || ''; } catch {}
-    key.onchange = () => { try { localStorage.setItem(AIKEY, key.value.trim()); } catch {} };
-    f.append(key);
-    const status = el('div', 'muted small', 'المفتاح بيتحفظ على جهازك وبيستهلك من رصيدك.'); 
-    const go = btn(f, 'ارسم', '', async () => {
-      if (!ta.value.trim()) return;
-      if (!key.value.trim()) { status.textContent = 'حط المفتاح، أو استخدم "من سطوري" من غير مفتاح.'; return; }
-      go.disabled = true; status.textContent = 'بيرسم…';
-      try { const g = await askClaude(ta.value.trim(), key.value.trim()); placeGraph(g.nodes, g.edges || [], g.title); closeFlyout(); setTool('select'); }
-      catch (e) { status.textContent = `ماقدرش يرسم: ${e.message}`; go.disabled = false; }
-    }, 'primary');
-    btn(f, 'من سطوري (من غير مفتاح)', 'كل سطر خطوة', () => { const [n, e] = fromLines(ta.value); if (n.length) { placeGraph(n, e); closeFlyout(); setTool('select'); } else status.textContent = 'اكتب كل خطوة في سطر.'; }, 'bd-item');
-    f.append(status);
   });
 }
 
