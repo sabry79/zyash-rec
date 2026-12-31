@@ -690,7 +690,9 @@ async function renderLibrary() {
   }
   if (navigator.storage?.estimate) {
     const { usage = 0, quota = 0 } = await navigator.storage.estimate();
-    $('#storageInfo').textContent = quota ? t('storage', { used: fmtSize(usage), total: fmtSize(quota) }) : '';
+    // Chrome reports a placeholder (used + 10 GB) to ordinary websites, so don't present it as a real limit.
+    const placeholder = Math.abs(quota - usage - 10 * 1024 ** 3) < 1024 ** 2;
+    $('#storageInfo').textContent = placeholder ? fmtSize(usage) : quota ? t('storage', { used: fmtSize(usage), total: fmtSize(quota) }) : '';
   }
 }
 
