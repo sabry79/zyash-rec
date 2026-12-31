@@ -47,6 +47,11 @@
             </label>
           </div>
 
+          <label class="mode board-mode">
+              <input type="radio" name="mode" value="board">
+              <span class="mode-box">🧑‍🏫 <span>وايت بورد + كاميرا</span></span>
+          </label>
+
           <div class="row perm-row">
             <button id="permBtn" class="secondary" data-i18n="allow_devices">اسمح بالكاميرا والمايك</button>
             <span id="permState" class="muted small"></span>
@@ -112,6 +117,7 @@
 
     <!-- ============ RECORDING STAGE ============ -->
     <section id="view-stage" class="view">
+      <div id="boardBar" class="board-bar hidden"></div>
       <div class="stage-wrap">
         <canvas id="stageCanvas"></canvas>
         <div id="countdown" class="countdown hidden">3</div>
@@ -129,6 +135,7 @@
         <button id="camToggleBtn" class="ghost" data-i18n="hide_cam">إخفاء الكاميرا</button>
         <button id="sizeCycleBtn" class="ghost" data-i18n="bubble_size_btn">حجم الفقاعة</button>
         <button id="micToggleBtn" class="ghost" data-i18n="mute_mic">كتم المايك</button>
+        <button id="boardBtn" class="secondary">وايت بورد</button>
         <button id="pipBtn" class="ghost" data-i18n="float_controls">تحكم عائم</button>
         <span class="sep"></span>
         <button id="discardBtn" class="danger ghost" data-i18n="discard">إلغاء التسجيل</button>
@@ -166,6 +173,18 @@
           <label class="check"><input type="checkbox" id="preciseTrim"> <span data-i18n="precise">قص دقيق بالثانية (أبطأ لأنه بيعيد الترميز)</span></label>
           <button id="saveTrimBtn" class="primary" data-i18n="save_trim">احفظ نسخة مقصوصة</button>
 
+          <h2 class="mt">قبل الـ Export: اختار</h2>
+          <div class="ai-box">
+            <label><input type="radio" name="aiMode" value="none" checked> الفيديو زي ما هو</label>
+            <label><input type="radio" name="aiMode" value="captions"> كابشن عربي تحت الكلام</label>
+            <label><input type="radio" name="aiMode" value="english"> صوت إنجليزي بنفس صوتي</label>
+            <div id="keyRow" class="hidden">
+              <input id="elevenKey" type="password" autocomplete="off" placeholder="مفتاح ElevenLabs API">
+              <div class="muted small">بيتحفظ على جهازك. الخاصيتين بيبعتوا التسجيل لـ ElevenLabs وبيستهلكوا من رصيد حسابك.</div>
+            </div>
+            <button id="aiExportBtn" class="primary">Export</button>
+            <div id="aiStatus" class="muted small"></div>
+          </div>
           <h2 class="mt" data-i18n="export">تصدير</h2>
           <div class="row wrap">
             <button id="shareBtn" class="primary" data-i18n="share">لينك مشاركة</button>

@@ -2,6 +2,8 @@
 // Everything runs locally: capture with getDisplayMedia/getUserMedia, compose on a canvas,
 // record with MediaRecorder, store in IndexedDB, trim/convert with ffmpeg.wasm (loaded on demand).
 
+import { drawBoard, boardDown, boardMove, boardUp, boardWheel, addImage, buildToolbar, closeEditor as closeBoardEditor } from './board.js';
+import { initExport } from './ai.js';
 import { initLock, shareReady, shareToDrive } from './share.js';
 
 /* ------------------------------------------------------------------ i18n */
@@ -148,6 +150,17 @@ const dbAll = () => idb('readonly', (s) => s.getAll());
 async function saveRecording({ blob, mime, duration, thumb, name, width, height, hasAudio }) {
   const rec = { id: crypto.randomUUID(), name: name || defaultName(), createdAt: Date.now(), duration, size: blob.size, mime, thumb, width, height, hasAudio, blob };
   await dbPut(rec);
+  if (window.desktop) {
+    try {
+      const { file, drive } = await window.desktop.recordsSave({ name: rec.name, ext: extFor(rec.mime), data: await blob.arrayBuffer() });
+      setTimeout(() => toast(`${drive ? 'اتحفظ على Drive' : 'اتحفظ على الجهاز (Drive مش موجود)'}: ${iso(file)}`, !drive), 100);
+    } catch (e) { console.error(e); setTimeout(() => toast(t('err_generic', { msg: e.message }), true), 100); }
+  }
+  if (globalThis.chrome?.downloads) {
+    const url = URL.createObjectURL(blob);
+    chrome.downloads.download({ url, filename: `Sabry Records/${safeName(rec.name).replace(/[~<>:"|?*\u200e\u200f\u061c\u2066-\u2069]/g, '-')}.${extFor(rec.mime)}`, conflictAction: 'uniquify', saveAs: false })
+      .catch((e) => console.error(e)).finally(() => setTimeout(() => URL.revokeObjectURL(url), 60_000));
+  }
   navigator.storage?.persist?.().catch(() => {});
   return rec;
 }
@@ -171,7 +184,7 @@ $('#langBtn').addEventListener('click', () => { lang = lang === 'ar' ? 'en' : 'a
 const canScreen = !!navigator.mediaDevices?.getDisplayMedia;
 if (!canScreen) {
   $('#noScreenNote').classList.remove('hidden');
-  document.querySelectorAll('input[name=mode]').forEach((r) => { if (r.value !== 'cam') r.disabled = true; else r.checked = true; });
+  document.querySelectorAll('input[name=mode]').forEach((r) => { if (r.value !== 'cam' && r.value !== 'board') r.disabled = true; else if (r.value === 'cam') r.checked = true; });
 }
 const mode = () => document.querySelector('input[name=mode]:checked').value;
 
@@ -285,7 +298,7 @@ let rec = null; // active recording session
 
 // A worker-driven ticker keeps drawing frames even when this tab is in the background
 // (main-thread timers and rAF get throttled there).
-const tickerURL = URL.createObjectURL(new Blob(['let i=null;onmessage=e=>{clearInterval(i);if(e.data>0)i=setInterval(()=>postMessage(0),e.data)}'], { type: 'text/javascript' }));
+const tickerURL = new URL('./ticker.js', import.meta.url);
 
 function makeVideo(stream) {
   const v = document.createElement('video');
@@ -305,13 +318,13 @@ async function startRecording() {
 
   stopPreviews();
   const s = {
-    mode: m, mime, quality, chunks: [], camVisible: true, micMuted: false,
+    showBoard: m === 'board', mode: m, mime, quality, chunks: [], camVisible: true, micMuted: false,
     bubble: { x: null, y: null, size: $('#bubbleSize').value, shape: $('#bubbleShape').value }, mirror: $('#optMirror').checked,
     elapsedBefore: 0, segStart: 0, paused: false, recording: false, thumb: null,
   };
   try {
     // 1) Screen first (it needs the click's user activation).
-    if (m !== 'cam') {
+    if (m !== 'cam' && m !== 'board') {
       const controller = 'CaptureController' in window ? new CaptureController() : null;
       const opts = {
         video: { frameRate: { ideal: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
@@ -326,7 +339,7 @@ async function startRecording() {
       }
       // Stay on this tab so the countdown is visible; the user switches when ready.
       try { controller?.setFocusBehavior?.('no-focus-change'); } catch {}
-      s.surface = s.displayStream.getVideoTracks()[0].getSettings().displaySurface;
+      s.surface = desktop ? await desktop.sourceType() : s.displayStream.getVideoTracks()[0].getSettings().displaySurface;
       s.displayStream.getVideoTracks()[0].addEventListener('ended', () => { if (rec === s) finishRecording(); });
       s.screenVideo = await makeVideo(s.displayStream);
     }
@@ -386,7 +399,11 @@ async function startRecording() {
   window.addEventListener('beforeunload', beforeUnload);
 
   // Floating self-view: opening the window needs its own click.
-  if (s.camVideo && s.mode !== 'cam' && 'documentPictureInPicture' in window && !pipWin) {
+  if (desktop && s.mode !== 'cam' && s.mode !== 'board') {
+    floatOn = true;
+    await desktop.openFloating({ camId: s.camVideo ? s.camStream.getVideoTracks()[0].getSettings().deviceId : '', size: s.bubble.size, shape: s.bubble.shape, mirror: s.mirror });
+    if (rec !== s) return;
+  } else if (s.camVideo && s.mode !== 'cam' && s.mode !== 'board' && 'documentPictureInPicture' in window && !pipWin) {
     await askForBubble();
     if (rec !== s) return;
   }
@@ -398,6 +415,7 @@ async function startRecording() {
     cd.classList.add('hidden');
   }
   if (rec !== s) return;
+  if (floatOn) desktop.hideMain();
   s.recorder.start(1000);
   s.recording = true; s.segStart = performance.now();
   s.timerInt = setInterval(() => updateTimer(s), 250);
@@ -408,7 +426,7 @@ $('#startBtn').addEventListener('click', startRecording);
 
 function sizeCanvas(s) {
   let w, h;
-  if (s.mode === 'cam') {
+  if (s.mode === 'cam' || s.mode === 'board') {
     h = s.quality; w = Math.round((h * 16) / 9);
   } else {
     const st = s.displayStream.getVideoTracks()[0].getSettings();
@@ -453,12 +471,13 @@ function drawFrame(s) {
     return;
   }
   const v = s.screenVideo;
-  if (v?.videoWidth) {
+  if (s.showBoard) drawBoard(ctx, canvas);
+  else if (v?.videoWidth) {
     const scale = Math.min(W / v.videoWidth, H / v.videoHeight);
     const dw = v.videoWidth * scale, dh = v.videoHeight * scale;
     ctx.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
   }
-  const floatingInShot = s.surface === 'monitor' && pipWin;
+  const floatingInShot = !s.showBoard && s.surface === 'monitor' && (pipWin || floatOn);
   if (s.camVideo && s.camVisible && !floatingInShot) {
     const { cx, cy, d } = bubbleGeom(s);
     const x = cx - d / 2, y = cy - d / 2;
@@ -476,6 +495,7 @@ function drawFrame(s) {
 
 function elapsed(s) { return s.elapsedBefore + (s.recording && !s.paused ? (performance.now() - s.segStart) / 1000 : 0); }
 function updateTimer(s) {
+  syncFloat();
   $('#timer').textContent = fmtTime(elapsed(s));
   if (pipWin) { const el = pipWin.document.getElementById('pt'); if (el) el.textContent = fmtTime(elapsed(s)); }
 }
@@ -495,10 +515,24 @@ function togglePause() {
 }
 function toggleCam() { if (!rec) return; rec.camVisible = !rec.camVisible; refreshStageButtons(); }
 function cycleSize() { if (!rec) return; const order = ['s', 'm', 'l']; rec.bubble.size = order[(order.indexOf(rec.bubble.size) + 1) % 3]; }
+function toggleBoard() {
+  const s = rec; if (!s || s.mode === 'board' || s.mode === 'cam') return;
+  closeBoardEditor(); s.showBoard = !s.showBoard;
+  if (desktop && s.showBoard) desktop.showMain();
+  if (desktop && !s.showBoard) desktop.hideMain();
+  refreshStageButtons();
+}
+buildToolbar($('#boardBar'));
+initExport({ getRecording: () => editorRec, download: (b, f) => downloadBlob(b, f), toast: (m, e) => toast(m, e), name: (r) => safeName(r.name) });
+document.addEventListener('paste', (e) => { if (rec?.showBoard) addImage([...e.clipboardData.files][0]); });
 function toggleMic() { if (!rec?.micGain) return; rec.micMuted = !rec.micMuted; rec.micGain.gain.value = rec.micMuted ? 0 : 1; refreshStageButtons(); }
 
 function refreshStageButtons() {
   const s = rec;
+  syncFloat();
+  $('#boardBar').classList.toggle('hidden', !s?.showBoard);
+  $('#boardBtn').classList.toggle('hidden', !s || s.mode === 'board' || s.mode === 'cam');
+  $('#boardBtn').textContent = s?.showBoard ? 'ارجع للشاشة' : 'وايت بورد';
   $('#pauseBtn').textContent = s?.paused ? t('resume') : t('pause');
   $('#pauseBtn').disabled = !s?.recording;
   $('#stopBtn').disabled = !s?.recording;
@@ -508,7 +542,7 @@ function refreshStageButtons() {
   $('#sizeCycleBtn').classList.toggle('hidden', !s?.camVideo || s.mode === 'cam');
   $('#micToggleBtn').textContent = s?.micMuted ? t('unmute_mic') : t('mute_mic');
   $('#micToggleBtn').classList.toggle('hidden', !s?.micGain);
-  $('.stage-hint').classList.toggle('hidden', !s?.camVideo || s.mode === 'cam');
+  $('.stage-hint').classList.toggle('hidden', !s?.camVideo || s.mode === 'cam' || s.showBoard);
   if (pipWin) {
     const d = pipWin.document;
     const pv = d.getElementById('pv'); if (pv) pv.style.visibility = s && !s.camVisible ? 'hidden' : 'visible';
@@ -522,6 +556,7 @@ $('#stopBtn').addEventListener('click', () => finishRecording());
 $('#camToggleBtn').addEventListener('click', toggleCam);
 $('#sizeCycleBtn').addEventListener('click', cycleSize);
 $('#micToggleBtn').addEventListener('click', toggleMic);
+$('#boardBtn').addEventListener('click', toggleBoard);
 $('#discardBtn').addEventListener('click', () => { if (rec && confirm(t('discard_confirm'))) finishRecording(true); });
 
 // Drag the camera bubble on the live preview.
@@ -529,21 +564,32 @@ $('#discardBtn').addEventListener('click', () => { if (rec && confirm(t('discard
   const canvas = $('#stageCanvas'); let drag = null;
   const toCanvas = (e) => { const r = canvas.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * canvas.width, y: ((e.clientY - r.top) / r.height) * canvas.height }; };
   canvas.addEventListener('pointerdown', (e) => {
-    const s = rec; if (!s?.camVideo || !s.camVisible || s.mode === 'cam') return;
-    const p = toCanvas(e); const { cx, cy, d } = bubbleGeom(s);
-    if (Math.hypot(p.x - cx, p.y - cy) <= d / 2 + 6) { drag = { dx: p.x - cx, dy: p.y - cy }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; }
+    const s = rec; if (!s) return;
+    if (s.camVideo && s.camVisible && s.mode !== 'cam') {
+      const p = toCanvas(e); const { cx, cy, d } = bubbleGeom(s);
+      if (Math.hypot(p.x - cx, p.y - cy) <= d / 2 + 6) { drag = { dx: p.x - cx, dy: p.y - cy }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; return; }
+    }
+    if (s.showBoard) { canvas.setPointerCapture(e.pointerId); boardDown(e, canvas); }
   });
   canvas.addEventListener('pointermove', (e) => {
     const s = rec; if (!s) return; const p = toCanvas(e);
+    if (s.showBoard && !drag) boardMove(e, canvas);
     if (drag) { s.bubble.x = (p.x - drag.dx) / canvas.width; s.bubble.y = (p.y - drag.dy) / canvas.height; return; }
     if (s.camVideo && s.camVisible && s.mode !== 'cam') { const { cx, cy, d } = bubbleGeom(s); canvas.style.cursor = Math.hypot(p.x - cx, p.y - cy) <= d / 2 ? 'grab' : 'default'; }
   });
-  const end = () => { if (drag && rec) { const { cx, cy } = bubbleGeom(rec); rec.bubble.x = cx / canvas.width; rec.bubble.y = cy / canvas.height; } drag = null; canvas.style.cursor = 'default'; };
+  const end = () => { if (drag && rec) { const { cx, cy } = bubbleGeom(rec); rec.bubble.x = cx / canvas.width; rec.bubble.y = cy / canvas.height; } drag = null; boardUp(); canvas.style.cursor = 'default'; };
+  canvas.addEventListener('wheel', (e) => { if (rec?.showBoard) { e.preventDefault(); boardWheel(e, canvas); } }, { passive: false });
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
 })();
 
 // Floating window (Document Picture-in-Picture, Chrome/Edge 116+): camera self-view + controls.
 let pipWin = null;
+const desktop = window.desktop; // present only in the installed program
+let floatOn = false;
+function syncFloat() {
+  if (floatOn && rec) desktop.sendState({ time: fmtTime(elapsed(rec)), paused: rec.paused, camVisible: rec.camVisible });
+}
+desktop?.onAction((a) => { if (a === 'pause') togglePause(); else if (a === 'stop') finishRecording(); else if (a === 'board') toggleBoard(); });
 async function openFloating() {
   if (!('documentPictureInPicture' in window)) { toast(t('pip_unsupported'), true); return; }
   const s = rec; if (!s) return;
@@ -609,6 +655,8 @@ async function onRecorderStop(s) {
   s.ticker?.terminate();
   cleanupStreams(s);
   pipWin?.close(); pipWin = null;
+  closeBoardEditor(); boardUp();
+  if (floatOn) { floatOn = false; desktop.closeFloating(); desktop.showMain(); }
   window.removeEventListener('beforeunload', beforeUnload);
   $('#countdown').classList.add('hidden');
   rec = null;
@@ -807,6 +855,31 @@ $('#toMp4Btn').addEventListener('click', async () => {
     if (out) downloadBlob(out, `${safeName(r.name)}.mp4`);
   } catch (e) { console.error(e); ffUI(t('ff_failed', { msg: e.message || e })); toast(t('ff_failed', { msg: e.message || e }), true); }
 });
+
+/* --------------------------------------------------------------- desktop */
+if (globalThis.chrome?.downloads) $('#shareBtn').classList.add('hidden');
+if (desktop) {
+  $('#pipBtn').remove();
+  $('#shareBtn').classList.add('hidden'); // Google sign-in does not work inside the program
+  const bar = document.createElement('div'); bar.className = 'row wrap records-bar';
+  const info = document.createElement('span'); info.className = 'muted small';
+  const paint = async () => { const i = await desktop.recordsInfo(); info.textContent = `${i.drive ? 'Google Drive' : 'على الجهاز'}: ${iso(i.dir)}`; };
+  const mk = (label, fn) => { const b = document.createElement('button'); b.className = 'ghost small'; b.textContent = label; b.onclick = fn; return b; };
+  bar.append(mk('افتح فولدر التسجيلات', () => desktop.recordsOpen()), mk('غيّر الفولدر', async () => { await desktop.recordsChoose(); paint(); }), info);
+  $('#view-library').prepend(bar); paint();
+  window.__pickSource = (list) => new Promise((res) => {
+    const box = document.createElement('div'); box.className = 'picker';
+    const done = (id) => { box.remove(); res(id); };
+    for (const s of list) {
+      const b = document.createElement('button'); b.type = 'button';
+      const img = document.createElement('img'); img.src = s.thumb;
+      const name = document.createElement('span'); name.textContent = s.name;
+      b.append(img, name); b.onclick = () => done(s.id); box.append(b);
+    }
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'picker-cancel'; x.textContent = '✕'; x.onclick = () => done(null); box.append(x);
+    document.body.append(box);
+  });
+}
 
 /* ------------------------------------------------------------------ boot */
 (async () => {
