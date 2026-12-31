@@ -2,9 +2,14 @@
 // Everything runs locally: capture with getDisplayMedia/getUserMedia, compose on a canvas,
 // record with MediaRecorder, store in IndexedDB, trim/convert with ffmpeg.wasm (loaded on demand).
 
+import { initLock, shareReady, shareToDrive } from './share.js';
+
 /* ------------------------------------------------------------------ i18n */
 const I18N = {
   ar: {
+    show_bubble: 'اعرض الكاميرا العايمة وابدأ', skip_bubble: 'ابدأ من غيرها',
+    share: 'لينك مشاركة', share_setup: 'لينك المشاركة محتاج إعداد Google مرة واحدة، لسه ما اتعملش.', share_uploading: 'برفع الفيديو على Google Drive…',
+    share_done: 'اللينك اتنسخ ✓ أي حد معاه يقدر يتفرج', share_link: 'لينك الفيديو', share_failed: 'المشاركة فشلت: {msg}',
     nav_record: 'تسجيل جديد', nav_library: 'مكتبتي', lang_btn: 'English',
     no_screen: 'المتصفح ده مش بيدعم تسجيل الشاشة (غالبًا موبايل). تقدر تسجّل بالكاميرا بس، أو افتح الصفحة من Chrome أو Edge على الكمبيوتر.',
     what_to_record: 'هتسجّل إيه؟', mode_screen_cam: 'الشاشة + الكاميرا', mode_screen: 'الشاشة بس', mode_cam: 'الكاميرا بس',
@@ -34,6 +39,9 @@ const I18N = {
     meta: '{date} · {dur} · {size} · {fmt}', converting_hint: 'التحويل بيعيد ترميز الفيديو، فممكن ياخد وقت قريب من طول الفيديو.',
   },
   en: {
+    show_bubble: 'Show floating camera & start', skip_bubble: 'Start without it',
+    share: 'Share link', share_setup: 'Share links need a one-time Google setup that has not been done yet.', share_uploading: 'Uploading to Google Drive…',
+    share_done: 'Link copied ✓ anyone with it can watch', share_link: 'Video link', share_failed: 'Sharing failed: {msg}',
     nav_record: 'New recording', nav_library: 'My library', lang_btn: 'العربية',
     no_screen: "This browser can't record the screen (probably a phone). You can still record with the camera only, or open this page in Chrome or Edge on a computer.",
     what_to_record: 'What do you want to record?', mode_screen_cam: 'Screen + camera', mode_screen: 'Screen only', mode_cam: 'Camera only',
@@ -318,6 +326,7 @@ async function startRecording() {
       }
       // Stay on this tab so the countdown is visible; the user switches when ready.
       try { controller?.setFocusBehavior?.('no-focus-change'); } catch {}
+      s.surface = s.displayStream.getVideoTracks()[0].getSettings().displaySurface;
       s.displayStream.getVideoTracks()[0].addEventListener('ended', () => { if (rec === s) finishRecording(); });
       s.screenVideo = await makeVideo(s.displayStream);
     }
@@ -375,6 +384,12 @@ async function startRecording() {
   s.recorder.onstop = () => onRecorderStop(s);
 
   window.addEventListener('beforeunload', beforeUnload);
+
+  // Floating self-view: opening the window needs its own click.
+  if (s.camVideo && s.mode !== 'cam' && 'documentPictureInPicture' in window && !pipWin) {
+    await askForBubble();
+    if (rec !== s) return;
+  }
 
   // 5) Countdown, then go.
   if ($('#optCountdown').checked) {
@@ -443,7 +458,8 @@ function drawFrame(s) {
     const dw = v.videoWidth * scale, dh = v.videoHeight * scale;
     ctx.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
   }
-  if (s.camVideo && s.camVisible) {
+  const floatingInShot = s.surface === 'monitor' && pipWin;
+  if (s.camVideo && s.camVisible && !floatingInShot) {
     const { cx, cy, d } = bubbleGeom(s);
     const x = cx - d / 2, y = cy - d / 2;
     const r = s.bubble.shape === 'circle' ? d / 2 : d * 0.18;
@@ -495,6 +511,7 @@ function refreshStageButtons() {
   $('.stage-hint').classList.toggle('hidden', !s?.camVideo || s.mode === 'cam');
   if (pipWin) {
     const d = pipWin.document;
+    const pv = d.getElementById('pv'); if (pv) pv.style.visibility = s && !s.camVisible ? 'hidden' : 'visible';
     d.getElementById('pp').textContent = s?.paused ? t('resume') : t('pause');
     d.getElementById('ps').textContent = t('stop');
     d.getElementById('pd').className = `dot ${s?.paused ? 'paused' : ''}`;
@@ -525,27 +542,48 @@ $('#discardBtn').addEventListener('click', () => { if (rec && confirm(t('discard
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
 })();
 
-// Floating controls window (Document Picture-in-Picture, Chrome/Edge 116+).
+// Floating window (Document Picture-in-Picture, Chrome/Edge 116+): camera self-view + controls.
 let pipWin = null;
-$('#pipBtn').addEventListener('click', async () => {
+async function openFloating() {
   if (!('documentPictureInPicture' in window)) { toast(t('pip_unsupported'), true); return; }
-  if (pipWin) { pipWin.close(); return; }
+  const s = rec; if (!s) return;
+  const cam = s.camVideo && s.mode !== 'cam';
   try {
-    pipWin = await documentPictureInPicture.requestWindow({ width: 320, height: 84 });
+    pipWin = await documentPictureInPicture.requestWindow(cam ? { width: 260, height: 320 } : { width: 320, height: 84 });
     const d = pipWin.document;
     d.documentElement.dir = document.documentElement.dir;
     d.body.innerHTML = `<style>
-      body{margin:0;font-family:system-ui,sans-serif;background:#171a21;color:#eef0f4;display:flex;align-items:center;gap:8px;padding:10px;height:100vh;box-sizing:border-box}
+      body{margin:0;font-family:system-ui,sans-serif;background:#171a21;color:#eef0f4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;height:100vh;box-sizing:border-box;overflow:hidden}
+      video{flex:1;min-height:0;aspect-ratio:1;max-width:100%;object-fit:cover;border:3px solid #fff;background:#111}
+      .bar{display:flex;align-items:center;gap:8px}
       .dot{width:12px;height:12px;border-radius:50%;background:#ff4d5e;animation:p 1.2s infinite}.dot.paused{background:#ffb547;animation:none}
-      @keyframes p{50%{opacity:.35}} #pt{font-weight:600;font-size:18px;min-width:64px;font-variant-numeric:tabular-nums}
-      button{border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit;background:#2a2f3a;color:#fff} #ps{background:#ff4d5e;font-weight:600}
-    </style><span id="pd" class="dot"></span><span id="pt">00:00</span><button id="pp"></button><button id="ps"></button>`;
+      @keyframes p{50%{opacity:.35}} #pt{font-weight:600;font-size:18px;min-width:52px;font-variant-numeric:tabular-nums}
+      button{border:0;border-radius:8px;padding:8px 10px;cursor:pointer;font:inherit;background:#2a2f3a;color:#fff} #ps{background:#ff4d5e;font-weight:600}
+    </style><div class="bar"><span id="pd" class="dot"></span><span id="pt">00:00</span><button id="pp"></button><button id="ps"></button></div>`;
+    if (cam) {
+      const v = d.createElement('video'); v.id = 'pv'; v.muted = true; v.autoplay = true; v.playsInline = true; v.srcObject = s.camStream;
+      v.style.borderRadius = s.bubble.shape === 'circle' ? '50%' : '18%';
+      if (s.mirror) v.style.transform = 'scaleX(-1)';
+      d.body.prepend(v); v.play().catch(() => {});
+    }
     d.getElementById('pp').onclick = togglePause;
     d.getElementById('ps').onclick = () => finishRecording();
     pipWin.addEventListener('pagehide', () => { pipWin = null; });
-    refreshStageButtons(); if (rec) updateTimer(rec);
+    refreshStageButtons(); updateTimer(s);
   } catch (e) { console.warn(e); toast(t('pip_unsupported'), true); }
-});
+}
+$('#pipBtn').addEventListener('click', () => { if (pipWin) pipWin.close(); else openFloating(); });
+
+function askForBubble() {
+  return new Promise((res) => {
+    const box = $('#bubbleAsk'); box.classList.remove('hidden');
+    const done = () => { box.classList.add('hidden'); bubbleDone = null; res(); };
+    bubbleDone = done;
+    $('#bubbleYes').onclick = async () => { await openFloating(); done(); };
+    $('#bubbleNo').onclick = done;
+  });
+}
+let bubbleDone = null;
 
 function beforeUnload(e) { if (rec) { e.preventDefault(); e.returnValue = ''; } }
 
@@ -558,6 +596,7 @@ function cleanupStreams(s) {
 function finishRecording(discard = false) {
   const s = rec; if (!s) return;
   s.discard = discard;
+  bubbleDone?.();
   if (s.recording && !s.paused) s.elapsedBefore = elapsed(s);
   s.recording = false;
   clearInterval(s.timerInt);
@@ -677,6 +716,18 @@ $('#deleteBtn').addEventListener('click', async () => {
   await dbDelete(r.id); show('library');
 });
 
+$('#shareBtn').addEventListener('click', async () => {
+  const r = editorRec; if (!r) return;
+  if (!shareReady) { toast(t('share_setup'), true); return; }
+  const btn = $('#shareBtn'); btn.disabled = true;
+  try {
+    r.shareUrl ??= await shareToDrive(r.blob, `${safeName(r.name)}.${extFor(r.mime)}`, () => toast(t('share_uploading')));
+    await dbPut(r);
+    await navigator.clipboard.writeText(r.shareUrl).then(() => toast(t('share_done')), () => prompt(t('share_link'), r.shareUrl));
+  } catch (e) { console.error(e); toast(t('share_failed', { msg: e.message || e }), true); }
+  finally { btn.disabled = false; }
+});
+
 /* ------------------------------------------------------------- ffmpeg.wasm */
 let ffPromise = null;
 function ffUI(msg, p = null) {
@@ -760,6 +811,7 @@ $('#toMp4Btn').addEventListener('click', async () => {
 /* ------------------------------------------------------------------ boot */
 (async () => {
   applyLang();
+  initLock(lang === 'ar');
   updateModeUI();
   fillDeviceSelectsPlaceholders();
   // If permission was granted before, list devices right away.

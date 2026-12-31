@@ -115,6 +115,10 @@
       <div class="stage-wrap">
         <canvas id="stageCanvas"></canvas>
         <div id="countdown" class="countdown hidden">3</div>
+        <div id="bubbleAsk" class="bubble-ask hidden">
+          <button id="bubbleYes" class="primary big" data-i18n="show_bubble">اعرض الكاميرا العايمة وابدأ</button>
+          <button id="bubbleNo" class="ghost" data-i18n="skip_bubble">ابدأ من غيرها</button>
+        </div>
         <div class="stage-hint muted small" data-i18n="drag_hint">اسحب فقاعة الكاميرا بالماوس لأي مكان</div>
       </div>
       <div class="controls">
@@ -164,6 +168,7 @@
 
           <h2 class="mt" data-i18n="export">تصدير</h2>
           <div class="row wrap">
+            <button id="shareBtn" class="primary" data-i18n="share">لينك مشاركة</button>
             <button id="downloadBtn" class="secondary" data-i18n="download">تحميل الفيديو</button>
             <button id="toMp4Btn" class="secondary" data-i18n="to_mp4">حوّل لـ MP4</button>
             <button id="deleteBtn" class="danger ghost" data-i18n="delete">حذف</button>

@@ -80,3 +80,9 @@ python3 -m http.server 8080
 Browser-only personal screen recorder (Loom-style). Screen/window/tab + draggable camera bubble + mic and system audio, countdown, pause/resume, floating Picture-in-Picture controls (Chrome/Edge), local library in IndexedDB, trim (fast stream-copy or frame-accurate re-encode) and WebM→MP4 via ffmpeg.wasm loaded on demand.
 
 Run locally with `npx serve .` (or `python3 -m http.server`) and open `http://localhost:…` in Chrome/Edge. Host free on GitHub Pages or Vercel as a static site (HTTPS required). Desktop only for screen capture.
+
+## الكاميرا العايمة ولينك المشاركة
+
+- بعد ما تختار الشاشة، اضغط "اعرض الكاميرا العايمة وابدأ" (Chrome / Edge). لو مشارك الشاشة كلها، النافذة العايمة نفسها هي اللي بتظهر في الفيديو.
+- "لينك مشاركة" بيرفع الفيديو على Google Drive بتاعك ويعمل لينك أي حد معاه يقدر يتفرج. محتاج `GOOGLE_CLIENT_ID` في `config.js`.
+- القفل (دخول بحساب Google بتاعك بس) بيشتغل لما `OWNER_SHA256` يتحط في `config.js`. هو قفل للواجهة، مش بيمنع حد ينسخ الكود العام.
